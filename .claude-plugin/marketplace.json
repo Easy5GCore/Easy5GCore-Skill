@@ -1,0 +1,15 @@
+{
+  "name": "easy5gcore",
+  "owner": { "name": "Easy5GCore" },
+  "description": "Skills for deploying and running Easy5GCore clusters.",
+  "plugins": [
+    {
+      "name": "easy5gcore",
+      "source": "./",
+      "description": "One skill that deploys, controls and configures an entire Easy5GCore cluster (core, EasyDNS, EasyIMS, ePDG) on Proxmox, VMware or bare metal.",
+      "version": "0.1.0",
+      "category": "infrastructure",
+      "tags": ["5g", "ims", "deployment"]
+    }
+  ]
+}
