@@ -35,6 +35,8 @@ in this skill, read the product's OpenAPI file; do not guess.
 
 ## Checked against the live reference cluster (2026-12-25)
 
+- ePDG pair: the host network, pair link, controller and its configuration come from the EasyCore-ePDG kit
+  (`network.sh`, `pair.sh`); the reference pair runs on it (adopted with `--adopt`).
 - Every JSON field name in this skill exists in the products' OpenAPI schemas (`nf_addresses` keys are NF names).
 - Second IMS neighbour: in the core's network model (`model.routing.bgp.neighbors[]`), rendered per node with the node's
   own update source; the IMS A neighbour stays in the plan's `ims.bgp` (`links.md`).
@@ -43,10 +45,6 @@ in this skill, read the product's OpenAPI file; do not guess.
 
 ## Open gaps (marked [GAP] in the references)
 
-- **ePDG pair link `ha0`:** no recipe (only that it is WireGuard, UDP 51852, and "the deployer's"). `epdg.md` gives the shape.
-- **ePDG node loopback:** the interface and file are not documented.
-- **ePDG OSPF import `set src`:** valid for a single host; on a pair the floating /32 is not on the standby. Not documented for HA.
-- **EasyCore-HA binary:** no release asset is documented; the skill says to build it (`make epdg-dist`).
 - **Proxmox script:** verified live on Proxmox VE 9.3.1 (2026-12-25): `image` (download-url into the `import` content
   type) and `create` with an API token (import-from the volume id, cloud-init user and SSH key, static MGMT address, tagged
   transit NIC, `--wait-ssh`) built a working Ubuntu 26.04.1 VM. Install `qemu-guest-agent` after the first boot (`vms.md`).

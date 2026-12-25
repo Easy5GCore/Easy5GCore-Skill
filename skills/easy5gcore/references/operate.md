@@ -60,8 +60,10 @@ Power it off. Install the product on the replacement with the failed node's mana
 same interface names. On the replacement make a join code (`POST /ha/pairing/offer`; or `ha keygen`). On the active
 node use the pairing session with `"mode":"replace"` (or `ha replace --peer-wireguard-key KEY` and `ha bundle`, copy
 the bundle over SSH, `ha join --bundle FILE` there). The check refuses unless the peer is really gone (silent on
-both heartbeat paths for 10 s). ePDG pair: reinstall the kit, run `easycore-ha init` with the same pair key and
-the failed node's identity.
+both heartbeat paths for 10 s). ePDG pair: on the new host restore the failed node's kit backup
+(`install.sh --restore FILE --ha`, which brings back its site file, keys and identity), or build it fresh with the kit
+(`network.sh --ha`, `install.sh --ha`, `pair.sh keys --pair-key-file -` with the pair's key, `controller`, `render`,
+`init --force`), then enable `easycore-ha`.
 
 ## Dissolve, leave, rekey
 

@@ -138,7 +138,8 @@ Do each step's check before moving on. If a check fails, stop, show the output, 
 5. **EasyIMS pair** (`references/ims.md`): install both nodes, network and OSPF, BGP loopback, IMS site and deploy
    on node A, pair node B, packet-core profile and checks, Wi-Fi settings.
 6. **ePDG pair** (`references/epdg.md`): this is the one product with no appliance, so you build the host network
-   yourself (dummies, OSPF, Wi-Fi route, ha0), run the deploy kit with `--ha`, install EasyCore-HA, `easycore-ha init`.
+   the EasyCore-ePDG deploy kit does the whole host: `network.sh --ha`, `install.sh --ha`, `pair.sh keys`,
+   `controller`, `render`, `init`, then enable `easycore-ha` on A, then B.
 7. **Links** (`references/links.md`): core to IMS BGP (loopback to loopback, four sessions), core to EasyDNS
    ownership (done in step 4, check it), the ePDG switchover key given to the core once, core-side VoWiFi
    settings (AAA peers, ePDG address, DNS), IMS-to-core subscriber link.
