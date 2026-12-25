@@ -59,7 +59,8 @@ POST /easydns/retry {"addresses":{"zone":"<as proposed by GET /easydns>","upstre
            {"node":"b","management":"..","transit_interface":"<nic>","transit":"..","loopback":"<ns2 /32>","link":"<B ha0>"}]}}
 ```
 
-**[GAP]** `zone` is not explained in the guides. Use the value `GET /easydns` proposes; if it is empty ask the user.
+`zone` is the zone the pair's name servers (ns1, ns2) are named in: the core's first zone, normally the EPC realm
+(`mnc001.mcc001.3gppnetwork.org` for PLMN 001/01). `GET /easydns` proposes it (`EasyDNSPrefill.zone`); keep it.
 Follow with `scripts/easyapi.sh job $U <job_id>` (the answer of `/easydns/adopt` or `GET /easydns` has `job_id`).
 `easydns.exists` (409) means the core already owns servers. `easydns.busy` and `last_error` (for example
 `easydns.code_needed`: give a fresh code for that node with `retry` and `codes`) tell what to do.
@@ -82,7 +83,8 @@ does not change and nothing restarts. The core pair must be healthy and the Easy
 The adoption sets the core's `dns.bgp` neighbours (the EasyDNS node loopbacks, ns1 and ns2) and EasyDNS's own BGP:
 each core node peers with each EasyDNS node, loopback to loopback, multihop 2, BFD; the core announces the UE pools
 and accepts nothing. `GET /easydns/bgp` shows the sessions; there should be 4 (HA core and HA DNS). EasyDNS's AS number
-is set by the adoption. **[GAP]** The guides do not state its value; read it from `GET /easydns/bgp` (`asn`).
+is set by the adoption: EasyDNS keeps its own AS if its network already runs BGP, otherwise it gets the default
+65020. Read it from `GET /easydns/bgp` (`easydns.core.peers[].asn`).
 
 ## 6. Checks
 

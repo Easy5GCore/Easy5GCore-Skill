@@ -16,11 +16,15 @@ Order:
    import preset `ue-pools`.
 4. After core B and IMS B exist: the core needs IMS B's loopback as a second neighbour, and each IMS node needs
    core B's loopback.
-   **[GAP]** the core plan's `ims.bgp` holds one neighbour. The IMS HA guide says the core "needs both IMS loopbacks as
-   neighbours"; the schema `CoreBGP.neighbors[]` (`address`, `remote_asn`, `bfd`, `multihop`, `update_source`,
-   `description`) takes more. Add IMS B there, keep `ims.bgp` for IMS A, then check that `GET /ha/cluster` `.bgp`
-   lists 4 IMS sessions with `from` = the core node's own loopback. If core B's sessions leave from node A's
-   loopback, stop and report it: the plan is replicated and per-node update sources are not documented.
+   The core plan's `ims.bgp` holds IMS node A's neighbour. IMS node B goes in the core's **network** model, not the
+   plan: `GET /network`, add to `model.routing.bgp.neighbors[]`
+   `{"address":"<IMS B loopback>","remote_asn":64513,"description":"EasyIMS B loopback: UE pools only","bfd":true,
+   "multihop":2,"update_source":"<core A BGP loopback>","import":{"preset":"none"}}`, then apply it with the network
+   transaction (preview, apply, confirm within 180 s). The model is replicated; each core node renders it with its
+   own addresses (high-availability guide: "every BGP update source ... is always the node's own"), so core B's
+   sessions leave from core B's loopback with no extra setting. The EasyDNS adoption adds the EasyDNS nodes to the
+   same list. Then check that `GET /ha/cluster` `.bgp` lists 4 IMS sessions and that each session's `from` node
+   sources from its own loopback (`vtysh -c 'show bgp summary'` on each core node).
 5. Check: `GET /ha/cluster` on the core: every `bgp[]` session `Established`, `prefixes_sent` = the announced pools on the
    active core node; EasyIMS `GET /network/routing/status`: neighbours Established, `accepted` = the pools; BFD up.
 

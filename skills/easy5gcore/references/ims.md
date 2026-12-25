@@ -39,8 +39,8 @@ Use the product's Network model: `GET /network`, edit, `POST /network/preview`, 
 - One route per UE pool (`routes[]`: `purpose:"ue_pool"`, `destination:<pool>`, `source:"learned-with-fallback"`)
   with the fallback through the core's floating UPF address and "Resolve the gateway through routing" on, so it
   follows the active core node. `GET /packet-core/pool-routes` and `/packet-core/core-routing` propose them.
-  **[GAP]** the exact JSON field for the resolve-through-routing switch is not in the guides: copy it from the
-  proposal those endpoints return.
+  The switch is the route's `recursive: true` (UE pool fallbacks only: the gateway is reached through a learned
+  route, the core's floating UPF /32, so FRR holds the fallback and it follows the active core node).
 - Firewall: `firewall.ue_pools` = the pools, `firewall.core_peers` = the core's /32s.
 - The session cannot come up before both loopbacks are in OSPF on both sides.
 

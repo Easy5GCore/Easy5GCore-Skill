@@ -25,13 +25,21 @@ in this skill, read the product's OpenAPI file; do not guess.
 3. **Fencing.** Older HA plans used hypervisor fencing. The current HA guides of all products say no hypervisor takes
    part: split brain is prevented by the OSPF view and watchdogs. The skill uses no fencing and needs no hypervisor
    credentials after the VMs exist.
-4. **ePDG sync trees.** EasyCore-HA's `epdg.yaml.example` lists `trees: [/opt/epdg/config]`; the kit's README lists
-   `/opt/epdg/epdg`, `/opt/epdg/aaa`, `/opt/epdg/certs`. The skill uses the kit's, because `install.sh` writes those.
+4. **ePDG sync trees.** EasyCore-HA's `epdg.yaml.example` listed `trees: [/opt/epdg/config]`; fixed at the source
+   (EasyCore-HA 863660b) to the kit's `/opt/epdg/epdg`, `/opt/epdg/aaa`, `/opt/epdg/certs`.
 5. **Job status words.** The old skill says `status != running`; the OpenAPI says `pending, running, succeeded, failed or
    partial`. `easyapi.sh job` follows the OpenAPI.
 6. **VM size of the core.** The old skill says 8 vCPU; the reference architecture says 16 vCPU and 16 GB. The skill uses 16.
 7. **VoWiFi in L2.** The reference architecture says the L2 "address per function" layout lets the ePDG reach the SMF,
    UPF and HSS; the old skill says it is a gap. The skill does not promise it (`standalone-and-l2.md`).
+
+## Checked against the live reference cluster (2026-12-25)
+
+- Every JSON field name in this skill exists in the products' OpenAPI schemas (`nf_addresses` keys are NF names).
+- Second IMS neighbour: in the core's network model (`model.routing.bgp.neighbors[]`), rendered per node with the node's
+  own update source; the IMS A neighbour stays in the plan's `ims.bgp` (`links.md`).
+- EasyIMS pool route fallback: `recursive: true` (`ims.md`).
+- EasyDNS adoption: `zone` = the core's first zone; EasyDNS's AS = its own, or 65020 by default (`dns.md`).
 
 ## Open gaps (marked [GAP] in the references)
 
@@ -39,12 +47,6 @@ in this skill, read the product's OpenAPI file; do not guess.
 - **ePDG node loopback:** the interface and file are not documented.
 - **ePDG OSPF import `set src`:** valid for a single host; on a pair the floating /32 is not on the standby. Not documented for HA.
 - **EasyCore-HA binary:** no release asset is documented; the skill says to build it (`make epdg-dist`).
-- **Second IMS BGP neighbour on the core:** `ims.bgp` is one neighbour; the schema has `bgp.neighbors[]`. The per-node
-  `update_source` of core B is not documented. `links.md` section 1 says how to check the result.
-- **EasyIMS pool route fallback switch:** the JSON field for "Resolve the gateway through routing" is not in the guides.
-- **EasyDNS adoption address `zone`** and **EasyDNS's AS number:** not explained; read them from `GET /easydns` and `/easydns/bgp`.
-- **Core plan JSON:** the reference shape in `core.md` comes from the old verified skill and the lab guide; field names were
-  not re-checked against the current `CoreSite` schema. Always start from `GET /core/site`.
 - **Proxmox script:** checked with `--dry-run`, shellcheck and the pve-docs API; not run against a live Proxmox. Points to
   confirm on first live use: `download-url` into the `import` content type (Proxmox VE 8.x), `import-from` with a volume id
   by an API token, and the double URL-encoding of `sshkeys`.
