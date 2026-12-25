@@ -47,9 +47,9 @@ in this skill, read the product's OpenAPI file; do not guess.
 - **ePDG node loopback:** the interface and file are not documented.
 - **ePDG OSPF import `set src`:** valid for a single host; on a pair the floating /32 is not on the standby. Not documented for HA.
 - **EasyCore-HA binary:** no release asset is documented; the skill says to build it (`make epdg-dist`).
-- **Proxmox script:** checked with `--dry-run`, shellcheck and the pve-docs API; not run against a live Proxmox. Points to
-  confirm on first live use: `download-url` into the `import` content type (Proxmox VE 8.x), `import-from` with a volume id
-  by an API token, and the double URL-encoding of `sshkeys`.
+- **Proxmox script:** verified live on Proxmox VE 9.3.1 (2026-12-25): `image` (download-url into the `import` content
+  type) and `create` with an API token (import-from the volume id, cloud-init user and SSH key, static MGMT address, tagged
+  transit NIC, `--wait-ssh`) built a working Ubuntu 26.04.1 VM. Install `qemu-guest-agent` after the first boot (`vms.md`).
 - **VMware script:** UNTESTED; there is no VMware lab. NIC names and the OVA network mapping are the likely first problems.
 - **EasyManager:** only read-only adoption exists. Its design is in a local, unpublished document; this skill paraphrases
   only the phase order and marks the deploy API "coming: EasyManager deploy API (P4)".
