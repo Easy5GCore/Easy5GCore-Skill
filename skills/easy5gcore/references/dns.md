@@ -23,6 +23,12 @@ It prints a setup token (`/var/lib/easydns/setup-token`). Create the first admin
 Do not configure the network, OSPF or the dummies by hand: the core pushes the network (it applies it with
 confirm-or-revert and confirms it itself). The transit NIC only has to exist, with the same name on both nodes.
 
+**Unattended.** `sudo ./install.sh --yes --answers /etc/easycore/answers.json` (keys: `listen`, `port`, `hostname`,
+`timezone`, `setup_token_sha256`, `owner_preseed`, `release`; flags win). With EasyManager the setup-token hash and the
+owner preseed come from `POST /cluster/preseeds` (`{"product":"dns","address":"<mgmt>"}`) and EasyManager claims the node
+itself, so section 2's local owner code is not needed. Break-glass: `easydnsctl owner code --json` through the guest
+agent. Source: EasyDNS `docs/guides/unattended-install.md`.
+
 ## 2. An owner code on each node
 
 `POST /owner/code` on each node (permission `users.manage`; body `{"address": "<mgmt address>"}` only when you reached the

@@ -57,13 +57,17 @@ in this skill, read the product's OpenAPI file; do not guess.
 Product gaps that shape the procedure (from EasyManager's deployment workflows guide; tell the user when one applies):
 
 - **P4 is not built**: EasyManager does not create VMs or deploy products. The skill does, then hands over.
+- **Installers take an answer file** (`install.sh --answers FILE`: address, host name, time zone, setup-token hash, owner
+  preseed, L3 for EasyManager), so a cloud-init seed can install a node with no shell; EasyManager makes the preseed
+  (`POST /cluster/preseeds`) and claims the node by itself. EasyManager creating the VMs and the seed (P4) is not built.
 - **No first-boot API**: each product's `install.sh` runs through the guest agent; on Proxmox the guest agent itself
   needs one SSH command (a NoCloud seed ISO through the storage upload API would remove it; `proxmox.sh` cannot make
   one yet). `vmware.sh` user data installs no packages.
 - **No upgrade API** for the core, EasyIMS, EasyDNS and EasyManager (the ePDG has one).
 - **No ePDG pairing API and no switchover-key API**: the kit's `pair.sh` steps and `easycore-ha switchover-key`
   run through the guest agent.
-- **The ePDG owner code is local-only** by design: made through the guest agent.
+- **The ePDG owner code is local-only** by design: made through the guest agent. The core, EasyIMS and EasyDNS have the
+  same break-glass path, `easyopen5gsctl|easyimsctl|easydnsctl owner code --json` (`{code, address, fingerprint, expires}`).
 - **The API forwarder** (`/api/v1/products/...`) needs an EasyManager build that has it; on an older build configure the products before the hand-over.
 - **Make Active of an EasyManager-owned EasyDNS** works from EasyManager and from the core's and EasyIMS's diagrams on builds with the delegate switchover scope.
 - **The unified cluster backup** is on EasyManager `main`: `POST /api/v1/backups`.

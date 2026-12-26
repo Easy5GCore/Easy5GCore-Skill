@@ -22,6 +22,14 @@ chrony, nftables, FRR, monitoring, the API and agent, and prints the web URL and
 (file `/var/lib/easyopen5gs/setup-token`; never print it in logs). Log: `/var/log/easyopen5gs-install.log`.
 Run both installs in parallel. Check: `GET /setup/status` answers `needs_setup: true`.
 
+**Unattended (answer file, from the cloud-init seed).** `./install.sh --yes --answers /etc/easycore/answers.json` reads a
+JSON file instead of flags (flags win): `listen`, `port`, `hostname`, `timezone`, `setup_token_sha256` (the SHA-256 of a
+setup token the skill keeps: the node stores only the hash, so `setup` below works with the clear token and nothing
+readable is left on the node), `owner_preseed` (claim at birth, below) and `release {path, sha256}`. A bad file stops the
+install before anything changes. With EasyManager the whole file comes from `POST /cluster/preseeds`
+(`{"product":"core","address":"<mgmt>"}`): put its `answers.setup_token_sha256` and `answers.owner_preseed` in the file.
+Source: EasyOpen5GS `docs/guides/unattended-install.md`.
+
 ## 2. First administrator and API token (both nodes)
 
 ```sh
@@ -33,6 +41,12 @@ The password needs 12 or more characters. The token file is mode 600; use `EASY_
 Trust the appliance CA (`GET /system/tls/ca.pem`, save it, set `EASY_CACERT`) instead of `-k` after this.
 Check: `GET /auth/me`; `GET /setup/status` says `needs_setup: false`.
 Node B only needs this much now (an admin to make a join code); its own core plan is replicated from A.
+
+**Claim at birth.** A node installed with `owner_preseed` needs no owner code: once it answers, EasyManager claims it
+(`POST /cluster/own {"product":"core","via":"preseed"}`, or its poller does within seconds), pinning the certificate
+fingerprint the node's authenticated hello reply carries. The first administrator can be created before or after:
+`POST /setup/admin` with the clear setup token. Break-glass (no preseed, an adopted node): `easyopen5gsctl owner code --json`
+through the guest agent returns `{code, address, fingerprint, expires}`; claim with it as any owner code.
 
 ## 3. Core plan on node A
 

@@ -22,6 +22,12 @@ MariaDB, Redis, FRR (stopped), pyHSS, SMSC, MMSC, monitoring. IMS services stay 
 Log `/var/log/easyims-install.log`; setup token in `/var/lib/easyims/setup-token`. Then
 `scripts/easyapi.sh setup https://<mgmt>:8443/api/v1 admin <token file>`. Node B needs the same.
 
+**Unattended.** `sudo ./install.sh --yes --answers /etc/easycore/answers.json` (keys: `listen`, `port`, `hostname`,
+`timezone`, `setup_token_sha256`, `owner_preseed`, `release`, `observability`; flags win). With EasyManager the file's
+setup-token hash and owner preseed come from `POST /cluster/preseeds` (`{"product":"ims","address":"<mgmt>"}`); EasyManager
+then claims the node by itself (`via:"preseed"`). Break-glass: `easyimsctl owner code --json` through the guest agent.
+Source: EasyIMS `docs/guides/unattended-install.md`.
+
 ## 2. Network and routing on node A (L3)
 
 Use the product's Network model: `GET /network`, edit, `POST /network/preview`, `POST /network/apply`

@@ -33,6 +33,11 @@ Not built: creating the cluster's VMs (P4, the deploy API) and rolling product u
    `sudo ./install.sh --yes --l3 --transit-if <nic> --transit <EM transit>/<len> --gateway <router> --service <EM service>/32`
    (optional `--mtu 9000`, `--service-networks`, `--ospf-area`). It prints the web address and the setup token: save the
    output with `--out` (mode 600), never show the token.
+   The same install unattended: `sudo ./install.sh --answers /etc/easycore/answers.json` with `listen`, `hostname`,
+   `timezone`, `setup_token_sha256` (the node keeps only the hash; the skill creates the first administrator with the clear
+   token, `POST /setup/admin`) and an `l3` object with the same values as the flags (`transit_if`, `transit`, `gateway`,
+   `service`, `mtu`, `service_networks`, `ospf_area`); `join: true` is `--join`. EasyManager's own seed ISO is the only
+   install the skill does itself; after it, everything is by API. Source: EasyManager `docs/guides/unattended-install.md`.
 3. First administrator and a token, the same way as the products: with `EASY_SETUP_TOKEN` and `EASY_PASSWORD` in
    the environment, `scripts/easyapi.sh setup https://<EM mgmt>:8443/api/v1 admin ~/.easy5gcore/em.token`
    (`POST /setup/admin {setup_token, username, password}`, then `POST /tokens {name}`: without `permissions` the
