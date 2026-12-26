@@ -68,8 +68,8 @@ Product gaps that shape the procedure (from EasyManager's deployment workflows g
 - **Make Active of an EasyManager-owned EasyDNS** works from EasyManager and from the core's and EasyIMS's diagrams on builds with the delegate switchover scope.
 - **The unified cluster backup** is on EasyManager `main`: `POST /api/v1/backups`.
 - **The EasyManager pair** is built but not yet tested on a second VM in the reference lab.
-- **Single-node managed cluster**: a single owned ePDG reads `partly_owned`; the core's cluster view shows a single
-  ePDG as `unknown`; the own job's text says "Both nodes" for a single node.
+- **Single-node managed cluster**: the core's cluster view shows a single ePDG as `unknown`. A single ePDG node
+  upgrades in place through EasyManager (`POST /epdg/upgrade`, Wi-Fi Calling is down during it, `confirm: true`).
 - **Releases**: only v0.1.0 of EasyOpen5GS and EasyIMS exists and predates HA, EasyDNS and EasyManager: build every
   product from `main` with `make dist` and record the commits.
 
