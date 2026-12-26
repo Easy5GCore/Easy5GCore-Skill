@@ -16,7 +16,8 @@ Built:
 - Install with its own L3 network (`--l3`), System > Network.
 - The pair: `install.sh --join` on node B, `POST /ha/pair` on node A (not yet tested on a second VM in the reference lab).
 - Adoption (read-only, through the core).
-- Ownership of the core, EasyIMS, EasyDNS (transfer) and each ePDG node.
+- Ownership of the core, EasyIMS, EasyDNS (transfer) and each ePDG node (also claim at birth: `POST /cluster/preseeds`, then `POST /cluster/own {via:"preseed"}`).
+- **The ePDG pairing**: `POST /cluster/pairs/epdg/bootstrap` (a job; `GET` reports readiness), see `epdg.md`.
 - Make Active of the core, EasyIMS, the ePDG and EasyDNS (EasyManager switches an EasyDNS it owns itself).
 - **The API forwarders**: `/api/v1/products/{core|ims|dns}[-a|-b]/api/v1/...` (every product setting through EasyManager with
   a service-account token) and `/api/v1/epdg/{a|b}/<node API path>`.
@@ -69,11 +70,12 @@ Order matters: claim only when every product's configuration is done. An owned p
    inside EasyManager) answers with the EasyDNS node's fingerprint; check it against EasyDNS's certificate, then
    `POST /cluster/own {"product":"dns","fingerprint":"..."}`. The core becomes EasyDNS's scoped delegate and keeps
    feeding the records.
-5. **The ePDG, node by node.** On each node:
-   `scripts/proxmox.sh guest-exec --node <pve> --vmid <ePDG A> --out ~/.easy5gcore/epdg-a.code -- easycore-epdg-api owner-code`
-   (the code is local-only by design; bare metal: SSH). On EasyManager:
-   `POST /cluster/own {"product":"epdg","node":"a","code":"<the eepdg-owner1: line of the file>"}`, then node `b`.
-   A single ePDG is node `a`.
+5. **The ePDG, node by node.** Normally already done: the nodes are claimed at birth (preseed) or by owner code before
+   the pairing job, because that job needs them owned (`epdg.md` sections 1 to 2). If not, on EasyManager
+   `POST /cluster/own {"product":"epdg","node":"a","via":"preseed"}` for a node installed with `--owner-preseed`; else the
+   break-glass code, local-only by design: `scripts/proxmox.sh guest-exec ... --out ~/.easy5gcore/epdg-a.code --
+   easycore-epdg-api owner-code --json`, then `POST /cluster/own {"product":"epdg","node":"a","code":"eepdg-owner1:..."}`.
+   Then node `b`. A single ePDG is node `a`.
 6. **Check** `GET /cluster`: `ownership[]` has `state: "owned"` for core, ims, dns and epdg, `record_ok: true`, and
    `live.ok: true`. `scripts/verify.sh --manager https://<EM>:8443/api/v1` checks this.
 
@@ -86,7 +88,7 @@ not a failure.
 |---|---|
 | Cluster state, ownership, live model | `GET /cluster` |
 | Make Active (core, ims, epdg, dns) | `POST /cluster/switchover {"pair":"ims","node":"b"}`; at a quiet moment |
-| The ePDG | `/api/v1/epdg/a/...`, `/api/v1/epdg/b/...`: `GET status`, `GET`/`PUT settings/{epdg,aaa}`, `PUT settings` (site file), `POST settings/apply` then `/confirm` within 120 s, `GET services`, `POST services/{name}/restart`, `GET logs`, `POST backups/full`, `POST upgrade` |
+| The ePDG | `/api/v1/epdg/a/...`, `/api/v1/epdg/b/...`: `GET status`, `GET`/`PUT settings/{epdg,aaa}`, `PUT settings` (site file), `POST settings/apply` then `/confirm` within 120 s, `GET services`, `POST services/{name}/start|stop|enable|disable|restart`, `GET logs`, `POST backups/full`, `GET ha`, `POST ha/reseed|rekey|leave`. The pair: `POST /cluster/pairs/epdg/bootstrap`; its upgrade: `POST /epdg/upgrade` |
 | EasyManager's own network and pair | `GET /system/network`, `POST /system/network/apply` then `/confirm` within 120 s; `GET /ha/status`, `POST /ha/switchover` |
 | Alerts | `GET /cluster/alerts` |
 | Release a product | `DELETE /cluster/own/{product}` (the product keeps every setting) |
@@ -117,7 +119,7 @@ https://<EM>:8443/api/v1/products/{core|ims|dns}[-a|-b]/api/v1/<the product's ow
 - Before the hand-over, call the products directly as in `core.md`, `dns.md` and `ims.md`: it is the order the skill
   deploys in. After it, the same calls go through the forwarder. Nothing needs the product's own token any more.
 
-Still not an API through EasyManager: product upgrades (guest agent: `operate.md`; the ePDG has one) and first installs.
+Still not an API through EasyManager: upgrades of the core, EasyIMS, EasyDNS and EasyManager (guest agent: `operate.md`; the ePDG has one) and first installs (guest agent; claim at birth removes the owner-code step).
 Say so to the user when they ask for one of these.
 
 ## 4. P4 (not built): what changes when it ships

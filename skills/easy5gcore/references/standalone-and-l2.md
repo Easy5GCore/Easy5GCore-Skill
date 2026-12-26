@@ -13,7 +13,8 @@ EasyManager last (`easymanager-mode.md`). A host can be paired later without red
   to EasyDNS (a single core peers with ns1's loopback); no ha0, no node B /24s.
 - EasyDNS: the core's adoption takes one owner code (`{"codes":{"a":"..."}}`); then the handover from BIND.
 - The ePDG: plain `deploy/install.sh` (no `--ha`, no `pair.sh`, no `easycore-ha`, no switchover key), through the
-  guest agent. Its management API runs as on a pair; EasyManager claims it as node `a`.
+  guest agent (first install only), with `--owner-preseed` where EasyManager has it. Its management API runs as on a pair;
+  EasyManager claims it as node `a`. Pair it later with `POST /cluster/pairs/epdg/bootstrap` once a second node is installed and claimed.
 - Hand-over: adopt, own the core, own EasyIMS, transfer EasyDNS, own the ePDG node `a`.
 - Expected today (known gaps, report them, do not "fix" them on the hosts): EasyManager shows the ePDG as
   `partly_owned` after its one node is owned; the core's cluster view (and every diagram built from it) shows the

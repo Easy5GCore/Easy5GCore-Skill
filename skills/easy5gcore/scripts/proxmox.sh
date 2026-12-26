@@ -33,7 +33,7 @@ Commands:
           .../agent/exec-status), no SSH. Needs qemu-guest-agent running in the guest (agent=1 is set by create).
           --out FILE writes the command's standard output to FILE (mode 600) instead of printing it: use it for
           anything secret (an owner code, the ePDG switchover key). --stdin-file FILE sends FILE as the
-          command's standard input (for example the ePDG pair key to 'pair.sh keys --pair-key-file -'); it is
+          command's standard input (for example an ePDG site file written to /etc/epdg/site.env); it is
           never printed. Exits with the command's exit code.
 
 Image: Ubuntu 26.04 LTS. If that release is not published, the script tries 24.04 and says so:

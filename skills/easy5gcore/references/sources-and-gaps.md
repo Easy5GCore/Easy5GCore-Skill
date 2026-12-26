@@ -5,7 +5,7 @@ This skill was written from the repositories at `origin/main` on 2026-12-25 and 
 
 | Repo | Commit | Read |
 |---|---|---|
-| EasyManager | ea4909e | `docs/guides/` (deployment-workflows, installation, adopt-a-cluster, ownership, control, network, high-availability), `api/openapi.json`, `internal/fleet`, `internal/netcfg` |
+| EasyManager | 4e0cf9c | `docs/guides/` (deployment-workflows, installation, adopt-a-cluster, ownership, control, network, high-availability), `api/openapi.json`, `internal/fleet`, `internal/netcfg` |
 | EasyOpen5GS | 282b897 | `docs/guides/` (reference-architecture, reference-lab, high-availability, installation, upgrading), `api/openapi.json`, `.claude/skills/deploy-easycore-stack/SKILL.md` |
 | EasyIMS | 718c50a | `docs/guides/` (installation, high-availability, open5gs-integration, wifi-calling), `api/openapi.json` |
 | EasyDNS | 81e7208 | `docs/guides/` (ha-installation, easyopen5gs-ownership, installation, high-availability), `api/openapi.json` |
@@ -39,8 +39,12 @@ in this skill, read the product's OpenAPI file; do not guess.
 9. **The start point.** The old skill made the core the hub and EasyManager a later option. EasyManager's
    deployment workflows guide is the source of truth: EasyManager first, then the cluster through the products'
    APIs, hand-over last. Without EasyManager the core stays the hub.
-10. **SSH.** The old skill ran installs and kit steps over SSH. Every on-host step now runs through the
-    hypervisor's guest agent API; SSH is only for installing the guest agent on Proxmox and for bare metal.
+10. **SSH.** The old skill ran installs and kit steps over SSH. The ePDG pairing and the switchover key are now API calls;
+    the on-host steps that remain (first installs, upgrades of four products) run through the hypervisor's guest agent
+    API; SSH is only for installing the guest agent on Proxmox and for bare metal.
+11. **The ePDG pairing.** The old skill ran `pair.sh keys|controller|render|init` over the guest agent on each node,
+    installing with `--ha`. The deployment-workflows guide and the kit README now pair two claimed single nodes with one
+    EasyManager job, so the skill installs each node single (`--owner-preseed`) and starts the job.
 
 ## Checked against the live reference cluster (2026-12-25)
 
@@ -63,14 +67,19 @@ Product gaps that shape the procedure (from EasyManager's deployment workflows g
 - **No first-boot API**: each product's `install.sh` runs through the guest agent; on Proxmox the guest agent itself
   needs one SSH command (a NoCloud seed ISO through the storage upload API would remove it; `proxmox.sh` cannot make
   one yet). `vmware.sh` user data installs no packages.
-- **No upgrade API** for the core, EasyIMS, EasyDNS and EasyManager (the ePDG has one).
-- **No ePDG pairing API and no switchover-key API**: the kit's `pair.sh` steps and `easycore-ha switchover-key`
-  run through the guest agent.
-- **The ePDG owner code is local-only** by design: made through the guest agent. The core, EasyIMS and EasyDNS have the
-  same break-glass path, `easyopen5gsctl|easyimsctl|easydnsctl owner code --json` (`{code, address, fingerprint, expires}`).
-- **The API forwarder** (`/api/v1/products/...`) needs an EasyManager build that has it; on an older build configure the products before the hand-over.
-- **Make Active of an EasyManager-owned EasyDNS** works from EasyManager and from the core's and EasyIMS's diagrams on builds with the delegate switchover scope.
-- **The unified cluster backup** is on EasyManager `main`: `POST /api/v1/backups`.
+- **No upgrade API** for the core, EasyIMS, EasyDNS and EasyManager (Batch 3 is coming; the ePDG has one: `POST /api/v1/epdg/upgrade`).
+- **Closed (2026-12-26, on `main`)**, no longer gaps: the ePDG pairing (`POST /api/v1/cluster/pairs/epdg/bootstrap`, the node
+  routes `/ha/pair/*`, `/ha/init`, `/ha/controller`, `/ha/rekey`, `/ha/leave`, `/ha/reseed`), the switchover key
+  (`GET /ha/switchover-key`, handed to the core by the job), service start/stop/enable/disable, the ePDG's
+  `wg_public_key`, `install.sh --owner-preseed`, the API forwarder `/api/v1/products/...`, Make Active of an
+  EasyManager-owned EasyDNS, and the unified backup `POST /api/v1/backups`.
+- **Owner codes are local-only** by design: an ePDG node's (`easycore-epdg-api owner-code --json`) and the break-glass code
+  of the core, EasyIMS and EasyDNS (`easyopen5gsctl|easyimsctl|easydnsctl owner code --json`, `{code, address, fingerprint,
+  expires}`) run through the guest agent. Claim at birth (answer file, preseed) makes them unnecessary for new nodes.
+- **No ePDG pairing without an EasyManager**: the node API answers only its owner, the owner is a manager, so a manager-less
+  pair still uses the kit's `pair.sh` through the guest agent (`epdg.md`, "Manual").
+- **`POST /cluster/preseeds`** (preseed at birth for the core, EasyIMS, EasyDNS and each ePDG node, and `via:"preseed"`
+  claims) is documented from EasyManager's unattended-install guide; read the OpenAPI of your build before using it.
 - **The EasyManager pair** is built but not yet tested on a second VM in the reference lab.
 - **Single-node managed cluster**: the core's cluster view shows a single ePDG as `unknown`. A single ePDG node
   upgrades in place through EasyManager (`POST /epdg/upgrade`, Wi-Fi Calling is down during it, `confirm: true`).

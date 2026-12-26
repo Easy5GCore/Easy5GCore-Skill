@@ -21,7 +21,7 @@ paths as below; only the base URL changes. Never release a product just to chang
 ## Switch a pair (any product's diagram, "Make Active")
 
 With EasyManager: `POST /api/v1/cluster/switchover {"pair":"core"|"ims"|"epdg","node":"a"|"b"}` on EasyManager (an owned
-ePDG node switches through its own management API; an owned EasyDNS pair is switched on EasyDNS's own HA page).
+ePDG node switches through its own management API; EasyManager switches an EasyDNS pair it owns itself).
 Without EasyManager, or from a product:
 `POST /ha/cluster/switchover {"pair":"core"|"ims"|"epdg"|"dns","node":"a"|"b"}` (permission `ha.write`). Name the node
 that becomes active. The pair's active node checks the target is its standby, heard, eligible and caught up and
@@ -41,7 +41,7 @@ warning alert after an hour). ePDG pair: `easycore-ha maintenance on|off -reason
 
 1. Back up first (each product's `POST /backups/full`; the ePDG's `POST /api/v1/epdg/{a|b}/backups/full` through
    EasyManager; keep the file and passphrase off the host). Build the new tarball from `main` and note its SHA-256.
-2. One node at a time: **standby first**, then switch over, then the other node. No product has an upgrade API yet:
+2. One node at a time: **standby first**, then switch over, then the other node. No product but the ePDG has an upgrade API yet (Batch 3 brings one):
    on each node the VM fetches the new tarball, checks its SHA-256 and reruns the installer through the guest agent
    (`vms.md`; bare metal: SSH): `./install.sh --yes`. It keeps config, database, key and the deployed plan; on a pair
    node it puts the pair in maintenance mode and lifts it. Do not switch over while the nodes run different versions.
@@ -50,10 +50,11 @@ warning alert after an hour). ePDG pair: `easycore-ha maintenance on|off -reason
    (`packaging/open5gs/source.env`), every NF restarts once: phones lose attachment and may need an airplane-mode
    toggle. Check the release notes or compare the pin; warn the user and pick a window. EasyIMS upgrades restart pyHSS
    and SMSC briefly.
-4. ePDG pair: with EasyManager, `POST /api/v1/epdg/{a|b}/upgrade` (`ref` and `expected_commit`) on the active node;
-   without it, on the active node `git pull` in the EasyCore-ePDG checkout and `deploy/install.sh --ha` through the
-   guest agent. The standby gets files within 30 s and the new image over the pair link (it shows `Image Missing`
-   meanwhile and cannot take over); then "Make Active" for the other node. Single host: the same with `deploy/install.sh`.
+4. ePDG pair: with EasyManager, the one upgrade API: `POST /api/v1/epdg/upgrade {"ref","expected_commit","confirm":true}`
+   upgrades the active node, waits for the standby's files and image (it shows `Image Missing` meanwhile and cannot take
+   over), Make Active, then the other node (`epdg.md` section 7). Without it, on the active node `git pull` in the
+   EasyCore-ePDG checkout and `deploy/install.sh --ha` through the guest agent, then "Make Active" for the other node.
+   Single host: the same with `deploy/install.sh`.
 5. Roll back: install the old tarball, and restore the pre-upgrade backup if migrations ran (they only go forward).
    That is destructive: confirm with the user.
 
@@ -72,10 +73,11 @@ Power it off. Install the product on the replacement with the failed node's mana
 same interface names. On the replacement make a join code (`POST /ha/pairing/offer`; or `ha keygen`). On the active
 node use the pairing session with `"mode":"replace"` (or `ha replace --peer-wireguard-key KEY` and `ha bundle`, copy
 the bundle through the guest agent's standard input, `ha join --bundle FILE` there). The check refuses unless the peer is really gone (silent on
-both heartbeat paths for 10 s). ePDG pair: on the new host restore the failed node's kit backup
-(`install.sh --restore FILE --ha`, which brings back its site file, keys and identity), or build it fresh with the kit
-(`network.sh --ha`, `install.sh --ha`, `pair.sh keys --pair-key-file -` with the pair's key, `controller`, `render`,
-`init --force`), then enable `easycore-ha`.
+both heartbeat paths for 10 s). ePDG pair: on the new host (first install through the guest agent) restore the failed node's kit backup
+(`install.sh --restore FILE --ha`, which brings back its site file, keys and identity, and keeps the owner), then claim
+the node again (preseed or owner code, `epdg.md`) and check `GET /api/v1/epdg/{a|b}/api/v1/ha`. A node built fresh is
+paired again by the API instead: `POST /api/v1/ha/leave` on the survivor, install both single, claim both, run the
+pairing job (`epdg.md` section 2); that interrupts the ePDG, so confirm with the user.
 
 ## Dissolve, leave, rekey
 
@@ -93,4 +95,4 @@ both heartbeat paths for 10 s). ePDG pair: on the new host restore the failed no
   Restart units and reboot only at a quiet moment. HA nodes keep unattended-upgrades away from FRR, Docker and the
   pair's own packages.
 - Core NF restarts after APN changes: `POST /core/restart-mobility` (a quiet moment).
-- Backups: every product has `POST /backups/full` (download with `GET /backups/full/{name}/download`) and scheduled backups (`/backup/*`); the ePDG's through EasyManager (`/api/v1/epdg/{a|b}/backups/full`). EasyManager's one-click cluster backup is not on `main` yet. Keep keys and passphrases off the hosts.
+- Backups: every product has `POST /backups/full` (download with `GET /backups/full/{name}/download`) and scheduled backups (`/backup/*`); the ePDG's through EasyManager (`/api/v1/epdg/{a|b}/backups/full`). With EasyManager one call backs up everything: `POST /api/v1/backups` (every product's full backup, the ePDG per node, EasyManager's database; restore with `POST /api/v1/backups/{id}/restore`). Keep keys and passphrases off the hosts.

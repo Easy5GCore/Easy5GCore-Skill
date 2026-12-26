@@ -50,14 +50,16 @@ Already in the plan's `ims` section (`core.md` section 3). Check they are there 
 
 ## 4. The ePDG switchover key (once per ePDG pair)
 
-On either ePDG node, through the guest agent (no API returns it; bare metal: SSH):
-`scripts/proxmox.sh guest-exec --node <pve> --vmid <ePDG> --out ~/.easy5gcore/epdg.swkey -- easycore-ha switchover-key`
-saves `Switchover Key: <64 hex>` and `Key ID: <16 hex>` to a mode-600 file. Put it on the core without printing it:
+With EasyManager the pairing job gives it to the core itself (`POST /cluster/pairs/epdg/bootstrap`, unless `no_core` was
+sent), so there is nothing to do. To give it again (after a Rekey, or with `no_core`): `GET /api/v1/ha/switchover-key` on an
+ePDG node (owner only, audited; through EasyManager `GET /api/v1/epdg/a/api/v1/ha/switchover-key`) returns `{key, key_id}`.
+A secret: put it on the core without printing it:
 
 ```sh
-jq -n --arg k "$KEY" '{key:$k}' > key.json     # $KEY read from the command's output into a variable, never echoed
+KEY=$(scripts/easyapi.sh call GET $EM /epdg/a/api/v1/ha/switchover-key | jq -r .key)   # never echoed
+jq -n --arg k "$KEY" '{key:$k}' > key.json
 scripts/easyapi.sh call PUT $U /ha/cluster/epdg/switchover-key key.json
-shred -u key.json
+shred -u key.json; unset KEY
 ```
 
 The core keeps it in its secret store (replicated to the standby) and shows only the key ID (`GET /ha/cluster/epdg`).

@@ -23,7 +23,7 @@ EasyManager pair):
 | core | EasyOpen5GS (builds the NFs from EasyCore-gOpen5GS) | the packet core; adopts EasyDNS and feeds its records | 16 vCPU, 16 GB |
 | dns | EasyDNS, ns1 and ns2 (adopted by the core) | DNS for the whole stack | 4 vCPU, 6 GB |
 | ims | EasyIMS | VoLTE, VoNR, SMS, MMS, PSTN | 8 vCPU, 16 GB |
-| epdg | EasyCore-ePDG deploy kit with `--ha`, the EasyCore-HA controller and the management API | VoWiFi | 8 vCPU, 16 GB |
+| epdg | EasyCore-ePDG deploy kit (single first; the pairing adds `--ha` and the EasyCore-HA controller by API) and the management API | VoWiFi | 8 vCPU, 16 GB |
 
 L3 is the primary mode: a management NIC and a transit NIC per host, OSPF area 0 to the site router, every
 service a /32 on a dummy interface. The UE pools never enter OSPF; the core announces them to EasyIMS and
@@ -43,7 +43,8 @@ VM names carry the PLMN: `EASYMANAGER-00101`, `EASYOPEN5GS-00101`, `EASYOPEN5GS-
 
 1. **API first. SSH only where no API exists.** Create VMs through the hypervisor's API. Configure every product
    through its API, EasyManager's API, or the ePDG management API. On-host steps no product API covers yet (first
-   installs, upgrades, the ePDG kit and pairing, the ePDG switchover key and owner codes) run through the
+   installs, the core, EasyIMS, EasyDNS and EasyManager upgrades, the ePDG kit's first install and a break-glass owner
+   code) run through the
    hypervisor's guest agent API (`scripts/proxmox.sh guest-exec`, VMware guest operations), not SSH. SSH is used
    only to install the guest agent on Proxmox and on bare metal; mark it **SSH: unavoidable today** when you do.
 2. **One confirmation before any VM is created.** Show the full plan (section 4). No hypervisor call and no
@@ -156,18 +157,19 @@ Do each step's check before moving on. If a check fails, stop, show the output, 
    handover (`POST /easydns/handover/apply`), which replaces the core's BIND.
 6. **EasyIMS pair** (`references/ims.md`): install both nodes, network and OSPF, BGP loopback, IMS site and deploy
    on node A, pair node B, packet-core profile and checks, Wi-Fi settings.
-7. **ePDG pair** (`references/epdg.md`): the EasyCore-ePDG deploy kit does the whole host, through the guest agent:
-   `network.sh --ha`, `install.sh --ha` (also installs the management API), `pair.sh keys`, `controller`,
-   `render`, `init`, then enable `easycore-ha` on A, then B.
+7. **ePDG pair** (`references/epdg.md`): install each node single through the guest agent (the one step with no API
+   yet): `network.sh`, `install.sh --owner-preseed` (it installs the management API and claims the node at birth). Then
+   EasyManager does the rest: claim both nodes, `POST /api/v1/cluster/pairs/epdg/bootstrap` (a job: keys, controller,
+   render, init, start A then B, switchover key to the core), follow it. No `pair.sh` over a shell.
 8. **Links** (`references/links.md`): core to IMS BGP (loopback to loopback, four sessions), core to EasyDNS
-   (done in step 5, check it), the ePDG switchover key given to the core once (read through the guest agent),
+   (done in step 5, check it), the ePDG switchover key on the core (the pairing job gives it; check),
    core-side VoWiFi settings (AAA peers, ePDG address, DNS), the IMS-to-core subscriber link.
 9. **Subscribers and SUCI keys** (`references/links.md`): SUCI keys first, then core subscribers, then IMS
    subscribers (only those with an MSISDN). Ask the user where the SIM data comes from; never print keys.
 10. **Verify, then hand over** (`references/verification.md`, `references/easymanager-mode.md` section 2):
     `scripts/verify.sh`, the pair, BGP and router checks, one Make Active per pair and back; then adopt on
-    EasyManager, own the core, own EasyIMS, transfer EasyDNS, own each ePDG node (owner code through the guest
-    agent); `scripts/verify.sh --manager ...` shows everything owned. Then the radio and phone checks the user can
+    EasyManager, own the core, own EasyIMS, transfer EasyDNS, check each ePDG node is owned (claimed at birth or
+    before the pairing; the break-glass owner code needs the guest agent); `scripts/verify.sh --manager ...` shows everything owned. Then the radio and phone checks the user can
     do. Report PASS, FAIL and not-tested separately.
 
 At the end, print: the cluster summary (hosts, floating addresses, EasyManager's URL), what was verified, what was
@@ -178,9 +180,10 @@ DNS, back up). Do not print secrets: say where the token files are (mode 600).
 
 - **With EasyManager**: `GET /cluster` for state and ownership; **Make Active** with `POST /cluster/switchover`
   `{"pair":"core"|"ims"|"epdg","node":"a"|"b"}` (name the node that becomes active, never "the other"); the ePDG's
-  settings, services, logs, backups and upgrade through `/api/v1/epdg/{a|b}/...`. An owned EasyDNS pair is switched
-  on EasyDNS's own HA page in EasyManager's console. Configuration of an owned core, EasyIMS or EasyDNS has no
-  token API through EasyManager yet: use the product pages in EasyManager's console.
+  settings, services, logs, backups, re-seed and rekey through `/api/v1/epdg/{a|b}/...` and its upgrade through
+  `POST /api/v1/epdg/upgrade`. EasyManager switches an EasyDNS pair it owns itself. Configuration of an owned core,
+  EasyIMS or EasyDNS goes through the API forwarder `/api/v1/products/{core|ims|dns}[-a|-b]/api/v1/...` with an
+  EasyManager token (`references/easymanager-mode.md`). One backup of everything: `POST /api/v1/backups`.
 - **Without EasyManager**: `POST /ha/cluster/switchover {"pair":"core"|"ims"|"epdg"|"dns","node":"a"|"b"}` from any
   product; `GET /ha/cluster` shows `switch.available` per pair first.
 - **Change configuration** with the product's own flow: `GET` the site or plan, edit a copy, `PUT`, preview,

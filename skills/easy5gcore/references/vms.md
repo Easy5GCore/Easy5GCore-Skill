@@ -111,8 +111,9 @@ scripts/proxmox.sh guest-exec --node pve1 --vmid <vmid> --out ~/.easy5gcore/em-i
 
 `guest-exec` posts `POST /nodes/{node}/qemu/{vmid}/agent/exec` and polls `.../agent/exec-status`; the command runs as
 root. `--out FILE` saves the standard output to a mode-600 file instead of printing it: use it for anything that
-prints a secret (an installer's setup token, an owner code, the ePDG switchover key). `--stdin-file FILE` feeds a file
-as standard input (the ePDG pair key). The agent cannot copy large files into the guest, so the VM fetches each
+prints a secret (an installer's setup token, a break-glass owner code). `--stdin-file FILE` feeds a file as standard input (an ePDG site
+file or owner preseed). The ePDG pair key and switchover key never need it: they move by API.
+The agent cannot copy large files into the guest, so the VM fetches each
 tarball over HTTP: serve the `make dist` output from the operator's machine on the management network
 (`python3 -m http.server 8000 --bind <operator mgmt> --directory dist/`, only while installing) and always check the
 SHA-256 in the guest. VMware: `govc guest.run` does the same with the guest's credentials. [GAP] Checked with
