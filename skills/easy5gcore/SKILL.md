@@ -49,8 +49,10 @@ VM names carry the PLMN: `EASYMANAGER-00101`, `EASYOPEN5GS-00101`, `EASYOPEN5GS-
 2. **One confirmation before any VM is created.** Show the full plan (section 4). No hypervisor call and no
    install before the user says yes. After that, do not ask again for steps inside the plan.
 3. **Hand over to EasyManager last.** An owned product refuses configuration writes from its own tokens
-   (`409 managed_by_easymanager`), and EasyManager has no token API that forwards to the core, EasyIMS or
-   EasyDNS. Finish and verify every product's configuration first.
+   (`409 managed_by_easymanager`). Finish and verify every product's configuration first, then claim. After the
+   hand-over, configure through EasyManager's API forwarder with an EasyManager token
+   (`/api/v1/products/{core|ims|dns}[-a|-b]/api/v1/...`, `references/easymanager-mode.md` section 3); never ask the
+   user to use the console for something an API can do.
 4. **Never `systemctl reload frr`.** On Ubuntu 26.04 with FRR 10.5 it replaces `watchfrr` and systemd kills FRR
    two minutes later. Restart it, and only at a quiet moment.
 5. **Hand edits to live config win.** The products merge them. Never blanket-overwrite: do not send `overwrite`

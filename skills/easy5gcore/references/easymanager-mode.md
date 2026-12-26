@@ -11,15 +11,19 @@ sequence. API base `https://<EasyManager>:8443/api/v1`; the OpenAPI file is `api
 
 ## What exists and what does not (December 2026)
 
-| Built | Not built |
-|---|---|
-| Install with its own L3 network (`--l3`), System > Network | Creating the cluster's VMs (P4, the deploy API) |
-| The pair: `install.sh --join` on node B, `POST /ha/pair` on node A (not yet tested on a second VM in the reference lab) | A token-authenticated forwarder to the core, EasyIMS and EasyDNS (the console proxy `/p/...` needs a browser session) |
-| Adoption (read-only, through the core) | Rolling product upgrades (P5) |
-| Ownership of the core, EasyIMS, EasyDNS (transfer) and each ePDG node | Make Active of an EasyDNS pair it owns (the core refuses once EasyManager owns it) |
-| Make Active of the core, EasyIMS and the ePDG | The unified cluster backup (being built, not on `main`) |
-| The ePDG forwarder `/api/v1/epdg/{a|b}/<node API path>` (tokens: `cluster.read`, `cluster.control` for writes) | |
-| Live status (cluster every 3 s, the ePDG pages every 2 s), alerts, the single console | |
+Built:
+
+- Install with its own L3 network (`--l3`), System > Network.
+- The pair: `install.sh --join` on node B, `POST /ha/pair` on node A (not yet tested on a second VM in the reference lab).
+- Adoption (read-only, through the core).
+- Ownership of the core, EasyIMS, EasyDNS (transfer) and each ePDG node.
+- Make Active of the core, EasyIMS, the ePDG and EasyDNS (EasyManager switches an EasyDNS it owns itself).
+- **The API forwarders**: `/api/v1/products/{core|ims|dns}[-a|-b]/api/v1/...` (every product setting through EasyManager with
+  a service-account token) and `/api/v1/epdg/{a|b}/<node API path>`.
+- The unified cluster backup (`POST /api/v1/backups`).
+- Live status (cluster every 3 s, the ePDG pages every 2 s), alerts, the single console.
+
+Not built: creating the cluster's VMs (P4, the deploy API) and rolling product upgrades (P5).
 
 ## 1. Install (before the cluster)
 
@@ -76,15 +80,40 @@ not a failure.
 | Task | Call |
 |---|---|
 | Cluster state, ownership, live model | `GET /cluster` |
-| Make Active (core, ims, epdg) | `POST /cluster/switchover {"pair":"ims","node":"b"}`; at a quiet moment |
+| Make Active (core, ims, epdg, dns) | `POST /cluster/switchover {"pair":"ims","node":"b"}`; at a quiet moment |
 | The ePDG | `/api/v1/epdg/a/...`, `/api/v1/epdg/b/...`: `GET status`, `GET`/`PUT settings/{epdg,aaa}`, `PUT settings` (site file), `POST settings/apply` then `/confirm` within 120 s, `GET services`, `POST services/{name}/restart`, `GET logs`, `POST backups/full`, `POST upgrade` |
 | EasyManager's own network and pair | `GET /system/network`, `POST /system/network/apply` then `/confirm` within 120 s; `GET /ha/status`, `POST /ha/switchover` |
 | Alerts | `GET /cluster/alerts` |
 | Release a product | `DELETE /cluster/own/{product}` (the product keeps every setting) |
 
-What still has no token API through EasyManager: configuration of the core, EasyIMS and EasyDNS once they are owned
-(the console proxy needs a browser session), product upgrades (guest agent: `operate.md`), and Make Active of an owned
-EasyDNS pair (EasyDNS's own High Availability page in the console). Say so to the user when they ask for one of these.
+### Configure any product through EasyManager (after the hand-over)
+
+An owned product refuses writes from its own tokens, so after the hand-over every product call goes through
+EasyManager's **API forwarder** (EasyManager guide `docs/guides/api-forwarder.md`):
+
+```text
+https://<EM>:8443/api/v1/products/{core|ims|dns}[-a|-b]/api/v1/<the product's own API path>
+```
+
+- It takes an **EasyManager** service-account token (the one from section 1; or make a narrower one:
+  `POST /service-accounts` then `POST /service-accounts/{id}/tokens` on EasyManager). Reads need `cluster.read`, writes
+  `cluster.control` or `products.write`; reads of backups, secrets, service accounts, users and tokens count as writes.
+- `-a` or `-b` names a node; without it the pair's active node is used. The path is the product's own: what you called on
+  the product before the hand-over, the same path now, behind the prefix above (the leading `api/v1/` is optional).
+- EasyManager calls the product with its owner token and audits every write as `product.call`. Product answers pass on
+  with their status and body; a rotated or released owner token shows as `502 cluster.product_token`, a product it
+  does not own as `409 cluster.product_not_owned`. The product's owner endpoints (`/owner...`) and anything outside its
+  `/api/v1` are refused (`404 cluster.product_path`). Bodies stream, so full backups and uploads work.
+- With `scripts/easyapi.sh`, the base URL is the forwarder prefix, the path is the product's:
+  `scripts/easyapi.sh call POST https://<EM>:8443/api/v1/products/core/api/v1 /subscribers body.json` (with
+  `EASY_TOKEN_FILE=~/.easy5gcore/em.token`). A job a product returns is followed the same way:
+  `scripts/easyapi.sh job https://<EM>:8443/api/v1/products/core/api/v1 <id>`.
+- The ePDG keeps its own forwarder: `/api/v1/epdg/{a|b}/...`.
+- Before the hand-over, call the products directly as in `core.md`, `dns.md` and `ims.md`: it is the order the skill
+  deploys in. After it, the same calls go through the forwarder. Nothing needs the product's own token any more.
+
+Still not an API through EasyManager: product upgrades (guest agent: `operate.md`; the ePDG has one) and first installs.
+Say so to the user when they ask for one of these.
 
 ## 4. P4 (not built): what changes when it ships
 

@@ -6,8 +6,9 @@ print secrets, never reload FRR, never blanket-overwrite hand edits.
 **With EasyManager owning the cluster, go through EasyManager first** (`easymanager-mode.md` section 3): `GET /cluster`,
 `POST /cluster/switchover`, the ePDG through `/api/v1/epdg/{a|b}/...`. An owned product refuses configuration writes
 from its own tokens (`409 managed_by_easymanager`); reads, subscribers, alerts and diagnostics stay open. Configuration
-of an owned core, EasyIMS or EasyDNS has no token API through EasyManager yet: tell the user to use the product's
-pages in EasyManager's console, or release the product (`DELETE /cluster/own/{product}`), change it and claim it again.
+of an owned core, EasyIMS or EasyDNS goes through EasyManager's API forwarder with an EasyManager token:
+`/api/v1/products/{core|ims|dns}[-a|-b]/api/v1/<the product's API path>` (`easymanager-mode.md` section 3). Use the same
+paths as below; only the base URL changes. Never release a product just to change a setting.
 
 ## Reading state
 

@@ -64,9 +64,9 @@ Product gaps that shape the procedure (from EasyManager's deployment workflows g
 - **No ePDG pairing API and no switchover-key API**: the kit's `pair.sh` steps and `easycore-ha switchover-key`
   run through the guest agent.
 - **The ePDG owner code is local-only** by design: made through the guest agent.
-- **No token forwarder** in EasyManager for the core, EasyIMS and EasyDNS: configure them before the hand-over.
-- **EasyDNS owned by EasyManager cannot be switched** from EasyManager or the core (use EasyDNS's own HA page).
-- **The unified cluster backup** is not on `main`; each product backs up on its own.
+- **The API forwarder** (`/api/v1/products/...`) needs an EasyManager build that has it; on an older build configure the products before the hand-over.
+- **Make Active of an EasyManager-owned EasyDNS** works from EasyManager and from the core's and EasyIMS's diagrams on builds with the delegate switchover scope.
+- **The unified cluster backup** is on EasyManager `main`: `POST /api/v1/backups`.
 - **The EasyManager pair** is built but not yet tested on a second VM in the reference lab.
 - **Single-node managed cluster**: a single owned ePDG reads `partly_owned`; the core's cluster view shows a single
   ePDG as `unknown`; the own job's text says "Both nodes" for a single node.
