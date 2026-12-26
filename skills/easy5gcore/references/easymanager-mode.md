@@ -79,8 +79,7 @@ Order matters: claim only when every product's configuration is done. An owned p
 6. **Check** `GET /cluster`: `ownership[]` has `state: "owned"` for core, ims, dns and epdg, `record_ok: true`, and
    `live.ok: true`. `scripts/verify.sh --manager https://<EM>:8443/api/v1` checks this.
 
-Known gap: a single (unpaired) ePDG with its node owned reads `partly_owned`, not `owned`. Report it as the gap,
-not a failure.
+A single (unpaired) ePDG with its node owned reads `owned`.
 
 ## 3. Day two through EasyManager
 

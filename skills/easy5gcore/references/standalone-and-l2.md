@@ -16,10 +16,9 @@ EasyManager last (`easymanager-mode.md`). A host can be paired later without red
   guest agent (first install only), with `--owner-preseed` where EasyManager has it. Its management API runs as on a pair;
   EasyManager claims it as node `a`. Pair it later with `POST /cluster/pairs/epdg/bootstrap` once a second node is installed and claimed.
 - Hand-over: adopt, own the core, own EasyIMS, transfer EasyDNS, own the ePDG node `a`.
-- Expected today (known gaps, report them, do not "fix" them on the hosts): EasyManager shows the ePDG as
-  `partly_owned` after its one node is owned; the core's cluster view (and every diagram built from it) shows the
-  ePDG as `unknown`, because a single ePDG runs no `easycore-ha` role endpoint (EasyManager's own ePDG pages read the
-  management API and are right); the own job's detail says "Both nodes of the pair ... are known" for a single node.
+- Expected: EasyManager shows every product `owned`, the single ePDG included; the core's cluster view reads the
+  single ePDG's role from its management API (which serves the role port while the node is unpaired), so every
+  diagram shows it.
 - `verify.sh`: give only the `-a` URLs and `--manager`.
 
 ## Standalone hosts, L3, without EasyManager

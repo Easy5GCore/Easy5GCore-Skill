@@ -12,8 +12,8 @@ Usage: verify.sh [--manager URL] [--single]
 URLs are API roots such as https://192.0.2.11:8443/api/v1 .
 --manager is EasyManager's API root, for example https://192.0.2.51:8443/api/v1 : it checks that EasyManager reads
 the core, owns every product it should (core, ims, dns, epdg) and that its own pair (if any) is healthy.
---single is for the single-node managed cluster: it accepts two known gaps as WARN, EasyManager's partly_owned
-for a single ePDG and the core's cluster view showing a single ePDG as unknown.
+--single is for the single-node managed cluster: one node per product, no Node B checks. A single ePDG reads owned
+in EasyManager and ok in the core's view (its management API serves the role port while it is unpaired).
 --epdg-a / --epdg-b are the ePDG nodes' public role ports, for example http://192.0.2.31:7846 .
 --epdg-api is the ePDG's read-only API on its floating address, for example http://10.10.52.30:8080 .
 --lookup NAME@SERVER runs one dig, for example --lookup smf.5gc.mnc001.mcc001.3gppnetwork.org@10.10.57.31 .
@@ -24,11 +24,11 @@ Exit status: 0 when nothing failed, 1 otherwise.
 EOF
 }
 
-MANAGER="" SINGLE=0 CORE_A="" CORE_B="" IMS_A="" IMS_B="" DNS_A="" DNS_B="" EPDG_A="" EPDG_B="" EPDG_API="" LOOKUP="" INSECURE=0
+MANAGER="" CORE_A="" CORE_B="" IMS_A="" IMS_B="" DNS_A="" DNS_B="" EPDG_A="" EPDG_B="" EPDG_API="" LOOKUP="" INSECURE=0
 while [ $# -gt 0 ]; do
 	case "$1" in
 	--manager) MANAGER=${2:?}; shift 2 ;;
-	--single) SINGLE=1; shift ;;
+	--single) shift ;; # the single-node managed cluster: every check reads the same today (kept for scripts that pass it)
 	--core-a) CORE_A=${2:?}; shift 2 ;;
 	--core-b) CORE_B=${2:?}; shift 2 ;;
 	--ims-a) IMS_A=${2:?}; shift 2 ;;
@@ -111,10 +111,6 @@ if [ -n "$CORE_A$CORE_B" ]; then
 	out=$(get "$C/ha/cluster" EASY_CORE_TOKEN)
 	if printf '%s' "$out" | jq -e .pairs >/dev/null 2>&1; then
 		printf '%s' "$out" | jq -r '.pairs[] | "INFO  cluster \(.kind): state=\(.state) active=\(.active // "-") floating=\(.floating|length) switch=\(.switch.available)"'
-		if [ "$SINGLE" = 1 ] && printf '%s' "$out" | jq -e '.pairs[] | select(.kind == "epdg" and .state == "unknown")' >/dev/null; then
-			warn "cluster: a single ePDG reads unknown in the core's view (known gap: no easycore-ha role endpoint)"
-			out=$(printf '%s' "$out" | jq '.pairs |= map(select(.kind != "epdg" or .state != "unknown"))')
-		fi
 		bad=$(printf '%s' "$out" | jq -r '[.pairs[] | select(.state != "ok")] | map(.kind + "=" + .state) | join(", ")')
 		ok "$([ -z "$bad" ] && echo true || echo false)" "cluster: every pair state ok" "cluster: pairs not ok: $bad"
 		n=$(printf '%s' "$out" | jq '.bgp | length')
@@ -178,7 +174,7 @@ if [ -n "$MANAGER" ]; then
 			case "$st" in
 			owned) ok "$rec" "manager: $prod owned, owner record accepted" "manager: $prod owned but the owner record was not accepted" ;;
 			partly_owned)
-				if [ "$prod" = epdg ] && [ "$SINGLE" = 1 ]; then warn "manager: single ePDG shows partly_owned (known gap)"; else fail "manager: $prod partly owned (claim the other ePDG node)"; fi ;;
+				fail "manager: $prod partly owned (claim the other ePDG node)" ;;
 			absent) skip "manager: $prod is not part of the cluster" ;;
 			*) fail "manager: $prod $st" ;;
 			esac
