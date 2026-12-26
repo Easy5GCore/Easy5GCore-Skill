@@ -1,6 +1,7 @@
 # ePDG pair (VoWiFi)
 
-The ePDG pair is the one product with no web appliance. The EasyCore-ePDG deploy kit (`deploy/`) does the whole host:
+The ePDG has no web UI of its own: EasyManager's ePDG pages are its console, over the kit's management API
+(`easycore-epdg-api`, HTTPS 8443 on the management address). The EasyCore-ePDG deploy kit (`deploy/`) does the whole host:
 `network.sh` (L3 host network and FRR), `install.sh` (the stack: images, configs, certificates), `pair.sh` (keys, the
 EasyCore-HA controller built at a pinned tag, the `ha0` pair link, the controller configuration, the node identity) and
 `backup.sh` / `install.sh --restore`. It runs the EasyCore-ePDG (a VectorCore ePDG fork) and vectorcore-aaa in Docker
@@ -9,16 +10,22 @@ enables the controller or the ePDG: each script ends by printing the next step. 
 ("Host network (L3)", "HA pair", "Backup and restore"), EasyCore-HA `packaging/epdg/README.md`.
 
 Do the core and EasyIMS first: the ePDG needs the core's SMF /32 and the core must already list the AAA
-(`links.md`). Do node A fully (network, kit, controller) before node B: node A's certificate reaches node B by
+(`links.md`).
+
+**No product API covers the kit's first install and pairing yet.** Run every command below inside the VM through the
+guest agent (`scripts/proxmox.sh guest-exec --node <pve> --vmid <id> -- ...`, `vms.md`), not over SSH; on bare metal
+they use SSH (**SSH: unavoidable today**). Once `install.sh` has run, `easycore-epdg-api` serves everything else. Do node A fully (network, kit, controller) before node B: node A's certificate reaches node B by
 the file sync, so both nodes present the same one.
 
 ## 1. The site file (both nodes)
 
 ```sh
-sudo git clone https://github.com/Easy5GCore/EasyCore-ePDG.git /usr/local/src/EasyCore-ePDG   # note the commit
+git clone https://github.com/Easy5GCore/EasyCore-ePDG.git /usr/local/src/EasyCore-ePDG   # main; note the commit
 cd /usr/local/src/EasyCore-ePDG
-sudo install -D -m 0644 deploy/site.env.example /etc/epdg/site.env
+install -D -m 0644 deploy/site.env.example /etc/epdg/site.env
 ```
+
+Write the filled site file from the operator's machine with `guest-exec --stdin-file site.env -- sh -c 'cat > /etc/epdg/site.env'`.
 
 Fill in `/etc/epdg/site.env` from the plan (`site.env.example` documents every key; keys marked "per node" differ):
 
@@ -44,10 +51,11 @@ Fill in `/etc/epdg/site.env` from the plan (`site.env.example` documents every k
    and only when its file or the transit file changed.
 2. Both: `sudo deploy/install.sh --ha` (installs Docker, builds both images on the host, writes `/opt/epdg`, makes the
    certificates once). Starts nothing.
-3. Both: `sudo deploy/pair.sh keys`. Node A makes the pair key (`/etc/epdg/ha/pair.key.pending`) and its WireGuard
-   key, and prints only the WireGuard public key. Give node B the same pair key over SSH, never on screen:
-   `sudo cat /etc/epdg/ha/pair.key.pending | ssh root@<B mgmt> /usr/local/src/EasyCore-ePDG/deploy/pair.sh keys --pair-key-file -`,
-   then run `pair.sh keys` on B. Put each node's public key into the other's site file as `PEER_WG_PUBLIC_KEY`.
+3. Both: `deploy/pair.sh keys`. Node A makes the pair key (`/etc/epdg/ha/pair.key.pending`) and its WireGuard
+   key, and prints only the WireGuard public key. Give node B the same pair key through the guest agent, never on
+   screen: on A `guest-exec --out ~/.easy5gcore/epdg.pairkey -- cat /etc/epdg/ha/pair.key.pending`, on B
+   `guest-exec --stdin-file ~/.easy5gcore/epdg.pairkey -- /usr/local/src/EasyCore-ePDG/deploy/pair.sh keys --pair-key-file -`,
+   then delete the local file. Put each node's public key into the other's site file as `PEER_WG_PUBLIC_KEY`.
 4. Both: `sudo deploy/pair.sh controller` builds `easycore-ha` at the tag and commit in `deploy/pair.pin` inside a
    `golang` container and installs the binary and units.
 5. Both: `sudo deploy/pair.sh render --dry-run`, then `render`: the `ha0` WireGuard files, `/etc/epdg/ha/epdg.yaml`
@@ -83,11 +91,27 @@ kept) and runs the normal install; it refuses another node letter's backup witho
 - `curl http://<mgmt>:7846/ha/role` on each node (no sign-in) shows `healthy: true`, `eligible: true`.
 - The core's `GET /core/status` shows Diameter peers connected: S6b from the SMF, SWx from the HSS (they connect to the AAA).
 - Give the core the **switchover key** once, so every product's "Make Active" works for the ePDG pair
-  (`links.md`).
+  (`links.md`): `guest-exec --out ~/.easy5gcore/epdg.swkey -- easycore-ha switchover-key` on either node (no API
+  returns it), then the core's `PUT /ha/cluster/epdg/switchover-key` with the 64-hex value from the file.
 - Do not test a failover with phones attached. On a fresh cluster: `easycore-ha switchover` and watch the roles swap
   and the addresses, routes and sockets follow.
 
-## 5. Upgrading the ePDG
+## 5. The management API and EasyManager
 
-Single and HA upgrade steps: `operate.md`. In short: on the active node `git pull` and `sudo deploy/install.sh --ha`;
-the standby gets the files within 30 s and the image over the pair link, then use "Make Active" from any diagram.
+`install.sh` installs `easycore-epdg-api` (skip with `--no-api`): HTTPS 8443 on `MGMT_IP`, a self-signed certificate,
+no users. It answers only its owner, so the API is used through EasyManager once EasyManager owns the node:
+
+1. The owner code, on each node (local-only by design: `POST /api/v1/owner/code` from anywhere else answers
+   `403 owner.local`): `guest-exec --out ~/.easy5gcore/epdg-a.code -- easycore-epdg-api owner-code`.
+2. On EasyManager: `POST /api/v1/cluster/own {"product":"epdg","node":"a","code":"eepdg-owner1:..."}`, then node `b`
+   (`easymanager-mode.md` section 2). Claim only after the pair is built and verified: while an owner exists the kit's
+   scripts refuse host changes ("Managed by EasyManager ...") unless run by the API.
+3. From then on, through EasyManager's forwarder `/api/v1/epdg/{a|b}/<path>`: `status`, `settings` (the site file),
+   `settings/epdg`, `settings/aaa`, `settings/apply` + `confirm` (120 s), `services`, `logs`, `backups/full`,
+   `certs`, `upgrade`, `ha/switchover`.
+
+## 6. Upgrading the ePDG
+
+With EasyManager: `POST /api/v1/epdg/{a|b}/upgrade` with `ref` and `expected_commit` (or an uploaded git bundle), the
+active node first; the standby gets the files within 30 s and the image over the pair link; then Make Active.
+Without EasyManager: on the active node `git pull` and `deploy/install.sh --ha` through the guest agent (`operate.md`).

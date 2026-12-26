@@ -9,7 +9,8 @@ EasyIMS never changes the core. Everything the core needs is set in the core pla
 
 ## 1. Install both nodes
 
-Release tarball `easyims-<version>-linux-amd64.tar.gz` (Easy5GCore/EasyIMS Releases, check `SHA256SUMS`).
+Tarball `easyims-<version>-linux-amd64.tar.gz` built from `main` with `make dist` (the `v0.1.0` release is too old),
+fetched by each VM and checked by SHA-256, installed through the guest agent (`vms.md`).
 
 ```sh
 tar -xzf easyims-*-linux-amd64.tar.gz && cd easyims-*-linux-amd64
@@ -33,8 +34,8 @@ Use the product's Network model: `GET /network`, edit, `POST /network/preview`, 
 - `routing.ospf`: area `0.0.0.0`, `transits:[{interface:<transit>, ospf:{area:"0.0.0.0", network:"broadcast", priority:0, hello:10, dead:40, auth:"none"}}]`;
   `routing.advertise`: every service /32 and the loopback (`via:["ospf"]`); `routing.import`: all with the guard on
   (`preset:"all"`, `reject_ue_pools:true`, so OSPF never installs UE pools).
-- `routing.bgp`: `{"asn":64513,"neighbors":[...]}`. In HA each IMS node peers from its own loopback with each core
-  node, so list **both core loopbacks** (A and B), each `remote_asn:64512`, `bfd:true`, `multihop:2`,
+- `routing.bgp`: `{"asn":65010,"neighbors":[...]}`. In HA each IMS node peers from its own loopback with each core
+  node, so list **both core loopbacks** (A and B), each `remote_asn:65030`, `bfd:true`, `multihop:2`,
   `update_source:<IMS loopback>`, `import:{"preset":"ue-pools"}`. The core's own loopbacks must be in OSPF first.
 - One route per UE pool (`routes[]`: `purpose:"ue_pool"`, `destination:<pool>`, `source:"learned-with-fallback"`)
   with the fallback through the core's floating UPF address and "Resolve the gateway through routing" on, so it

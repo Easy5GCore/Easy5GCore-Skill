@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Create an Easy5GCore VM through the Proxmox VE API with an API token.
+# Create an Easy5GCore VM, and run commands in it, through the Proxmox VE API with an API token.
 # Runs on the operator's machine. Needs bash, curl, jq. Never prints the token or the password.
 set -euo pipefail
 
@@ -13,6 +13,8 @@ Usage:
                     [--release 26.04] [--cores 8] [--memory 16384] [--disk 64G]
                     [--user ubuntu] [--dns 192.0.2.53] [--transit-mtu N]
                     [--queues 8] [--no-start] [--wait-ssh] [--dry-run]
+  proxmox.sh guest-exec --node NODE --vmid ID [--out FILE] [--stdin-file FILE]
+                    [--timeout 900] [--dry-run] -- COMMAND [ARG...]
 
 Environment (never pass secrets as arguments):
   PVE_URL        API base, for example https://pve.example.net:8006
@@ -27,6 +29,12 @@ Options:
 Commands:
   image   download the Ubuntu cloud image into the import storage (needs content type "import" on --storage)
   create  create the VM from that image with cloud-init, a MGMT NIC (net0) and a transit NIC (net1, tagged), start it
+  guest-exec  run COMMAND as root inside the VM through the QEMU guest agent (POST .../agent/exec, then
+          .../agent/exec-status), no SSH. Needs qemu-guest-agent running in the guest (agent=1 is set by create).
+          --out FILE writes the command's standard output to FILE (mode 600) instead of printing it: use it for
+          anything secret (an owner code, the ePDG switchover key). --stdin-file FILE sends FILE as the
+          command's standard input (for example the ePDG pair key to 'pair.sh keys --pair-key-file -'); it is
+          never printed. Exits with the command's exit code.
 
 Image: Ubuntu 26.04 LTS. If that release is not published, the script tries 24.04 and says so:
 the products' installers refuse any release but 26.04 unless you pass --force-os (unsupported).
@@ -41,9 +49,10 @@ DRY=0 INSECURE=0
 NODE="" NAME="" MGMT_IP="" GATEWAY="" SSH_KEY="" BRIDGE="" VLAN="" VMID=""
 STORAGE="local-lvm" IMG_STORAGE="local" RELEASE="26.04" CORES=8 MEM=16384 DISK="64G"
 CIUSER="ubuntu" DNS="" TMTU="" QUEUES=8 START=1 WAITSSH=0
+OUT="" STDIN_FILE="" TIMEOUT=900 GCMD=()
 
 cmd="${1:-}"
-case "$cmd" in -h | --help | help | "") usage; exit 0 ;; image | create) shift ;; *) usage >&2; exit 2 ;; esac
+case "$cmd" in -h | --help | help | "") usage; exit 0 ;; image | create | guest-exec) shift ;; *) usage >&2; exit 2 ;; esac
 while [ $# -gt 0 ]; do
 	case "$1" in
 	--node) NODE=${2:?}; shift 2 ;;
@@ -70,8 +79,16 @@ while [ $# -gt 0 ]; do
 	--queues) QUEUES=${2:?}; shift 2 ;;
 	--no-start) START=0; shift ;;
 	--wait-ssh) WAITSSH=1; shift ;;
+	--out) OUT=${2:?}; shift 2 ;;
+	--stdin-file) STDIN_FILE=${2:?}; shift 2 ;;
+	--timeout) TIMEOUT=${2:?}; shift 2 ;;
 	--insecure) INSECURE=1; shift ;;
 	--dry-run) DRY=1; shift ;;
+	--)
+		shift
+		GCMD=("$@")
+		break
+		;;
 	-h | --help) usage; exit 0 ;;
 	*) die "unknown option: $1" ;;
 	esac
@@ -94,7 +111,7 @@ api() {
 	if [ "$DRY" = 1 ]; then
 		local shown=() a
 		for a in "$@"; do
-			case "$a" in cipassword=*) shown+=("cipassword=****") ;; *) shown+=("$a") ;; esac
+			case "$a" in cipassword=*) shown+=("cipassword=****") ;; input-data=*) shown+=("input-data=****") ;; *) shown+=("$a") ;; esac
 		done
 		printf 'DRY %s %s/api2/json%s %s\n' "$method" "$PVE_URL" "$path" "${shown[*]:-}" >&2
 		if [ "$method" = GET ] && [ "$path" = /cluster/nextid ]; then echo 9999; else echo '"UPID:dry-run"'; fi
@@ -218,7 +235,43 @@ do_create() {
 	fi
 }
 
+# do_guest_exec: run GCMD in the guest through the agent; stdout to OUT (mode 600) or the terminal.
+do_guest_exec() {
+	[ -n "$VMID" ] || die "--vmid is required"
+	[ "${#GCMD[@]}" -gt 0 ] || die "give the command after --"
+	local args=() a
+	for a in "${GCMD[@]}"; do args+=(--data-urlencode "command=$a"); done
+	if [ -n "$STDIN_FILE" ]; then
+		[ -r "$STDIN_FILE" ] || die "cannot read $STDIN_FILE"
+		args+=(--data-urlencode "input-data@$STDIN_FILE")
+	fi
+	local res pid
+	res=$(api POST "/nodes/$NODE/qemu/$VMID/agent/exec" "${args[@]}")
+	[ "$DRY" = 1 ] && { printf 'DRY then GET /nodes/%s/qemu/%s/agent/exec-status?pid=PID until exited\n' "$NODE" "$VMID" >&2; return 0; }
+	pid=$(printf '%s' "$res" | jq -r '.pid // empty')
+	[ -n "$pid" ] || die "the guest agent did not start the command (is qemu-guest-agent running in the VM?)"
+	local st end=$((SECONDS + TIMEOUT))
+	while :; do
+		st=$(api GET "/nodes/$NODE/qemu/$VMID/agent/exec-status?pid=$pid")
+		[ "$(printf '%s' "$st" | jq -r '.exited // 0')" = 1 ] && break
+		[ "$SECONDS" -lt "$end" ] || die "the command did not finish within $TIMEOUT s (pid $pid)"
+		sleep 2
+	done
+	local code
+	code=$(printf '%s' "$st" | jq -r '.exitcode // 1')
+	if [ -n "$OUT" ]; then
+		(umask 077 && printf '%s' "$st" | jq -j '."out-data" // ""' >"$OUT")
+		printf 'exit %s; standard output saved to %s (mode 600, %s bytes)\n' "$code" "$OUT" "$(wc -c <"$OUT" | tr -d ' ')" >&2
+	else
+		printf '%s' "$st" | jq -j '."out-data" // ""'
+	fi
+	printf '%s' "$st" | jq -j '."err-data" // ""' >&2
+	[ "$(printf '%s' "$st" | jq -r '."out-truncated" // 0')" = 1 ] && printf 'warning: the output was truncated by the guest agent\n' >&2
+	return "$code"
+}
+
 case "$cmd" in
 image) do_image ;;
 create) do_create ;;
+guest-exec) do_guest_exec ;;
 esac

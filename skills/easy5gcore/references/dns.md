@@ -1,15 +1,17 @@
-# EasyDNS pair (owned by the core)
+# EasyDNS pair (adopted by the core, then owned by EasyManager)
 
 EasyDNS replaces the core's own BIND as the stack's DNS. Two servers form an active/standby pair, ns1 (node A)
 and ns2 (node B). Both always answer on their own loopback; the active node holds the floating authoritative and
 recursive /32s. The core claims both servers with owner codes and forms the pair: you do not pair them by hand.
+With EasyManager, the core's ownership is transferred to EasyManager at the hand-over (section 7) and the core stays as
+EasyManager's delegate, feeding the records. Without EasyManager the core stays the owner.
 Sources: EasyDNS `docs/guides/ha-installation.md`, `easyopen5gs-ownership.md`, the core's `/easydns/*` API.
 
 ## 1. Install both servers
 
-Hostnames `ns1` and `ns2`. The EasyDNS guide builds the tarball with `make dist` (Go and Node on a build machine;
-`easydns-<version>-linux-amd64.tar.gz`); use a release asset of Easy5GCore/EasyDNS if one exists for the tag you
-chose, and check its `SHA256SUMS`. The same tarball goes to both nodes.
+Hostnames `ns1` and `ns2`. Build the tarball from `main` with `make dist` (there is no release;
+`easydns-<version>-linux-amd64.tar.gz`). The same tarball goes to both nodes; install it through the guest agent
+(`vms.md`, "Running a command in a VM").
 
 ```sh
 tar -xzf easydns-*-linux-amd64.tar.gz && cd easydns-*-linux-amd64
@@ -93,5 +95,20 @@ is set by the adoption: EasyDNS keeps its own AS if its network already runs BGP
   all answer, and the SOA serial matches between ns1 and ns2. A core name, for example
   `smf.5gc.mnc<MNC>.mcc<MCC>.3gppnetwork.org`, answers with the SMF's address.
 - `GET /dns/status` on the active EasyDNS node: `deployed: true`, `pending: false`.
-- `POST /ha/cluster/switchover {"pair":"dns","node":"b"}` from the core, then back, once, on a fresh cluster. The
-  node addresses keep answering; the floating addresses go quiet for about 20 seconds.
+- `POST /ha/cluster/switchover {"pair":"dns","node":"b"}` from the core, then back, once, on a fresh cluster, before
+  the hand-over to EasyManager (afterwards the core no longer switches EasyDNS). The node addresses keep answering;
+  the floating addresses go quiet for about 20 seconds.
+
+## 7. Hand-over to EasyManager (transfer)
+
+After the core, EasyIMS and the core's adoption of EasyDNS are done and the core itself is owned by EasyManager:
+
+1. EasyManager `POST /api/v1/cluster/own/dns/transfer`: the core asks EasyDNS for a one-use transfer code (it never
+   leaves EasyManager) and EasyManager answers with the EasyDNS node's certificate fingerprint.
+2. Check the fingerprint against EasyDNS's own (`GET /system/tls` on the active EasyDNS node), then
+   `POST /api/v1/cluster/own {"product":"dns","fingerprint":"<sha256>"}`.
+3. Check: EasyManager `GET /cluster` shows `dns` `owned`; EasyDNS's owner is EasyManager and the core is listed as its
+   `core-delegate` (it can still feed records and run the handover, nothing else).
+
+Make Active of an EasyDNS pair owned by EasyManager: from EasyDNS's own High Availability page in EasyManager's
+console. The core refuses it (`EasyDNS Managed By EasyManager`) and EasyManager has no call for it yet [GAP].

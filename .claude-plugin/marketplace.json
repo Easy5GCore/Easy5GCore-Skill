@@ -6,7 +6,7 @@
     {
       "name": "easy5gcore",
       "source": "./",
-      "description": "One skill that deploys, controls and configures an entire Easy5GCore cluster (core, EasyDNS, EasyIMS, ePDG) on Proxmox, VMware or bare metal.",
+      "description": "One skill that deploys, controls and configures an entire Easy5GCore cluster (EasyManager, core, EasyDNS, EasyIMS, ePDG) on Proxmox, VMware or bare metal, through the APIs.",
       "version": "0.1.0",
       "category": "infrastructure",
       "tags": ["5g", "ims", "deployment"]

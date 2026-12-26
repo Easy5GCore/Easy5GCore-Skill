@@ -19,9 +19,11 @@ IMS_FLOATING = [
     ("xcap", "Ut / XCAP"), ("rx_n5", "Rx and N5 (core facing)"),
     ("pstn_media", "PSTN gateway media"),
 ]
-DEFAULT_HOSTS = {"core": 11, "ims": 21, "epdg": 31, "dns": 41}
+DEFAULT_HOSTS = {"core": 11, "ims": 21, "epdg": 31, "dns": 41, "manager": 51}
 PRODUCTS = ["core", "ims", "epdg", "dns"]
-VM_PREFIX = {"core": "EASYOPEN5GS", "ims": "EASYIMS", "epdg": "EPDG", "dns": "EASYDNS"}
+VM_PREFIX = {"core": "EASYOPEN5GS", "ims": "EASYIMS", "epdg": "EPDG", "dns": "EASYDNS", "manager": "EASYMANAGER"}
+# EasyManager's pair link (EasyManager's own defaults for POST /ha/pair: own_link, peer_link)
+MANAGER_LINK = {"a": "169.254.59.1", "b": "169.254.59.2"}
 
 
 class PlanError(Exception):
@@ -79,7 +81,7 @@ class Plan:
             for part in a.hosts.split(","):
                 key, _, val = part.partition("=")
                 if key not in hosts or not val.isdigit():
-                    raise PlanError("--hosts wants core=11,ims=21,epdg=31,dns=41")
+                    raise PlanError("--hosts wants core=11,ims=21,epdg=31,dns=41,manager=51")
                 hosts[key] = int(val)
         ha = self.mode == "ha"
         nets = {}
@@ -104,6 +106,29 @@ class Plan:
                     "management": str(addr_at(mgmt, off, "management")),
                     "transit": str(addr_at(transit, off, "transit")),
                 })
+        # EasyManager: one node, or a pair (--manager-pair); its own L3 network
+        self.manager = None
+        if a.manager_net:
+            mn = net(a.manager_net, "--manager-net")
+            ms = a.manager_start if a.manager_start is not None else a.start
+            if ms < 2:
+                raise PlanError("--manager-start: .%d is not allowed (never start at .1)" % ms)
+            mnodes = ["a", "b"] if a.manager_pair else ["a"]
+            for node in mnodes:
+                off = hosts["manager"] + (1 if node == "b" else 0)
+                self.hosts.append({
+                    "product": "manager", "node": node,
+                    "vm_name": "%s-%s%s%s" % (VM_PREFIX["manager"], self.mcc, self.mnc, "-B" if node == "b" else ""),
+                    "management": str(addr_at(mgmt, off, "management")),
+                    "transit": str(addr_at(transit, off, "transit")),
+                })
+            pair = len(mnodes) == 2
+            self.add("manager", "a", "service", addr_at(mn, ms, "easymanager service"), "svc0", True, pair,
+                     "web GUI and API" + (", floating on the active node" if pair else ""))
+            if pair:
+                self.add("manager", "a", "loopback", addr_at(mn, ms + 1, "easymanager A loopback"), "loop0", True, False, "node loopback")
+                self.add("manager", "b", "loopback", addr_at(mn, ms + 2, "easymanager B loopback"), "loop0", True, False, "node loopback")
+            self.manager = {"net": mn, "pair": pair}
         # Core
         s = starts["core"]
         na = nets["core"]["a"]
@@ -197,6 +222,8 @@ class Plan:
                 if n not in [u[1] for u in uniq]:
                     uniq.append(("%s %s" % (p, nd) if self.nets[p]["b"] != self.nets[p]["a"] else p, n))
         named += uniq
+        if self.manager:
+            named.append(("easymanager", self.manager["net"]))
         if a.wifi:
             named.append(("wifi", net(a.wifi, "--wifi")))
         for spec in a.ue_pool:
@@ -222,14 +249,18 @@ class Plan:
                                     "peer_node": p["node"], "peer_address": p["address"]})
         else:
             c = [i for i in self.items if i["product"] == "core" and i["role"] == "bgp-loopback"][0]
-            p = [i for i in self.items if i["product"] == "ims" and i["role"] == "bgp-loopback"][0]
-            bgp.append({"core_node": "a", "core": c["address"], "peer": "ims", "peer_node": "a", "peer_address": p["address"]})
+            for peer, role in (("ims", "bgp-loopback"), ("dns", "node-loopback")):
+                p = [i for i in self.items if i["product"] == peer and i["role"] == role][0]
+                bgp.append({"core_node": "a", "core": c["address"], "peer": peer, "peer_node": "a", "peer_address": p["address"]})
         ha_links = []
         if self.mode == "ha":
             for p in PRODUCTS:
                 port = 51852 if p == "epdg" else 51844
                 ha_links.append({"pair": p, "wireguard_udp": port, "heartbeat_udp": 7843,
-                                 "file_sync_tcp": 7845 if p != "core" else None})
+                                 "file_sync_tcp": 7845 if p == "epdg" else None})
+        if self.manager and self.manager["pair"]:
+            ha_links.append({"pair": "manager", "wireguard_udp": 51844, "heartbeat_udp": 7843, "file_sync_tcp": None,
+                             "link": MANAGER_LINK})
         return {
             "plmn": {"mcc": mcc, "mnc": mnc},
             "mode": self.mode,
@@ -238,7 +269,10 @@ class Plan:
             "transit": str(self.transit),
             "wifi": a.wifi,
             "ue_pools": dict(s.split("=", 1) for s in a.ue_pool),
-            "asn": {"core": a.asn_core, "ims": a.asn_ims, "note": "EasyDNS's AS is set by the core's EasyDNS adoption"},
+            "asn": {"core": a.asn_core, "ims": a.asn_ims, "note": "the products' defaults; EasyDNS's AS (default 65020) is set by the core's EasyDNS adoption"},
+            "manager": ({"pair": self.manager["pair"], "net": str(self.manager["net"]),
+                         "service": [i["address"] for i in self.items if i["product"] == "manager" and i["role"] == "service"][0]}
+                        if self.manager else None),
             "hosts": self.hosts,
             "addresses": self.items,
             "bgp_sessions": bgp,
@@ -272,6 +306,9 @@ def markdown(r):
             "| Core node | Core loopback | Peer | Peer node | Peer loopback |", "|---|---|---|---|---|"]
     for b in r["bgp_sessions"]:
         out.append("| %s | %s | %s | %s | %s |" % (b["core_node"], b["core"], b["peer"], b["peer_node"], b["peer_address"]))
+    if r["manager"]:
+        out += ["", "EasyManager: %s, service %s (%s)." % (
+            "an active/standby pair" if r["manager"]["pair"] else "one node", r["manager"]["service"], r["manager"]["net"])]
     out += ["", "AS numbers: core %s, EasyIMS %s." % (r["asn"]["core"], r["asn"]["ims"]),
             "UE pools never enter OSPF: " + (", ".join("%s %s" % kv for kv in r["ue_pools"].items()) or "none given"), ""]
     if r["ha_links"]:
@@ -291,10 +328,13 @@ def parser():
                "--core-net 10.10.51.0/24 --ims-net 10.10.50.0/24 --epdg-net 10.10.52.0/24 --dns-net 10.10.57.0/24")
     p.add_argument("--plmn", required=True, help="MCC/MNC, for example 001/01")
     p.add_argument("--mode", choices=["ha", "single"], default="ha", help="ha (4 pairs, default) or single (4 hosts)")
+    p.add_argument("--manager-net", help="EasyManager's service /24 (recommended: EasyManager first, owning the cluster)")
+    p.add_argument("--manager-pair", action="store_true", help="plan a second EasyManager node (-B)")
+    p.add_argument("--manager-start", type=int, help="first host offset for EasyManager (default --start)")
     p.add_argument("--mgmt", required=True, help="management network CIDR (never advertised)")
     p.add_argument("--transit", required=True, help="transit network CIDR (OSPF area 0)")
     p.add_argument("--router", required=True, help="the router's address on the transit network")
-    p.add_argument("--hosts", help="last-octet start per product, default core=11,ims=21,epdg=31,dns=41 (node B is +1)")
+    p.add_argument("--hosts", help="last-octet start per product, default core=11,ims=21,epdg=31,dns=41,manager=51 (node B is +1)")
     for prod in PRODUCTS:
         p.add_argument("--%s-net" % prod, required=True, help="%s service /24 (node A, and node B unless --%s-b-net)" % (prod, prod))
         p.add_argument("--%s-b-net" % prod, help="own /24 for %s node B (recommended in HA)" % prod)
@@ -303,8 +343,8 @@ def parser():
     p.add_argument("--ntp", action="store_true", help="also plan the optional NTP /32 on the core")
     p.add_argument("--wifi", help="Wi-Fi client network CIDR (overlap check only)")
     p.add_argument("--ue-pool", action="append", default=[], metavar="NAME=CIDR", help="UE pool, repeatable (overlap check)")
-    p.add_argument("--asn-core", type=int, default=64512)
-    p.add_argument("--asn-ims", type=int, default=64513)
+    p.add_argument("--asn-core", type=int, default=65030, help="core AS, default 65030 (the product default)")
+    p.add_argument("--asn-ims", type=int, default=65010, help="EasyIMS AS, default 65010 (the product default)")
     p.add_argument("--format", choices=["md", "json", "both"], default="both")
     p.add_argument("--out", help="write to this prefix: PREFIX.md and PREFIX.json instead of stdout")
     return p

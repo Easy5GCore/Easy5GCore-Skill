@@ -1,13 +1,15 @@
 # Sources, gaps and contradictions
 
-This skill was written from the repositories at `origin/main` on 2026-12-25:
+This skill was written from the repositories at `origin/main` on 2026-12-25 and brought in line with them on
+2026-12-26 (EasyManager as the start point and owner, the ePDG management API, the single-node managed cluster):
 
 | Repo | Commit | Read |
 |---|---|---|
+| EasyManager | ea4909e | `docs/guides/` (deployment-workflows, installation, adopt-a-cluster, ownership, control, network, high-availability), `api/openapi.json`, `internal/fleet`, `internal/netcfg` |
 | EasyOpen5GS | 282b897 | `docs/guides/` (reference-architecture, reference-lab, high-availability, installation, upgrading), `api/openapi.json`, `.claude/skills/deploy-easycore-stack/SKILL.md` |
 | EasyIMS | 718c50a | `docs/guides/` (installation, high-availability, open5gs-integration, wifi-calling), `api/openapi.json` |
 | EasyDNS | 81e7208 | `docs/guides/` (ha-installation, easyopen5gs-ownership, installation, high-availability), `api/openapi.json` |
-| EasyCore-ePDG | 74d9ae9 | `deploy/README.md`, `deploy/site.env.example`, `deploy/install.sh` (options) |
+| EasyCore-ePDG | 74d9ae9, c4323fe | `deploy/README.md`, `deploy/site.env.example`, `deploy/install.sh` (options), the `easycore-epdg-api` routes |
 | EasyCore-HA | 41fd114 | `README.md`, `packaging/epdg/*`, `hanode/net.go` |
 
 When a guide and a product's own page disagree, the product page wins, as the guides say. When an API field is not
@@ -32,6 +34,13 @@ in this skill, read the product's OpenAPI file; do not guess.
 6. **VM size of the core.** The old skill says 8 vCPU; the reference architecture says 16 vCPU and 16 GB. The skill uses 16.
 7. **VoWiFi in L2.** The reference architecture says the L2 "address per function" layout lets the ePDG reach the SMF,
    UPF and HSS; the old skill says it is a gap. The skill does not promise it (`standalone-and-l2.md`).
+8. **ASNs.** The skill used 64512/64513; the products default to 65030 (core), 65010 (EasyIMS) and 65020 (EasyDNS),
+   and the core's page shows its AS read-only. The skill now uses the product defaults.
+9. **The start point.** The old skill made the core the hub and EasyManager a later option. EasyManager's
+   deployment workflows guide is the source of truth: EasyManager first, then the cluster through the products'
+   APIs, hand-over last. Without EasyManager the core stays the hub.
+10. **SSH.** The old skill ran installs and kit steps over SSH. Every on-host step now runs through the
+    hypervisor's guest agent API; SSH is only for installing the guest agent on Proxmox and for bare metal.
 
 ## Checked against the live reference cluster (2026-12-25)
 
@@ -45,12 +54,30 @@ in this skill, read the product's OpenAPI file; do not guess.
 
 ## Open gaps (marked [GAP] in the references)
 
+Product gaps that shape the procedure (from EasyManager's deployment workflows guide; tell the user when one applies):
+
+- **P4 is not built**: EasyManager does not create VMs or deploy products. The skill does, then hands over.
+- **No first-boot API**: each product's `install.sh` runs through the guest agent; on Proxmox the guest agent itself
+  needs one SSH command (a NoCloud seed ISO through the storage upload API would remove it; `proxmox.sh` cannot make
+  one yet). `vmware.sh` user data installs no packages.
+- **No upgrade API** for the core, EasyIMS, EasyDNS and EasyManager (the ePDG has one).
+- **No ePDG pairing API and no switchover-key API**: the kit's `pair.sh` steps and `easycore-ha switchover-key`
+  run through the guest agent.
+- **The ePDG owner code is local-only** by design: made through the guest agent.
+- **No token forwarder** in EasyManager for the core, EasyIMS and EasyDNS: configure them before the hand-over.
+- **EasyDNS owned by EasyManager cannot be switched** from EasyManager or the core (use EasyDNS's own HA page).
+- **The unified cluster backup** is not on `main`; each product backs up on its own.
+- **The EasyManager pair** is built but not yet tested on a second VM in the reference lab.
+- **Single-node managed cluster**: a single owned ePDG reads `partly_owned`; the core's cluster view shows a single
+  ePDG as `unknown`; the own job's text says "Both nodes" for a single node.
+- **Releases**: only v0.1.0 of EasyOpen5GS and EasyIMS exists and predates HA, EasyDNS and EasyManager: build every
+  product from `main` with `make dist` and record the commits.
+
+Skill-side gaps:
+
 - **Proxmox script:** verified live on Proxmox VE 9.3.1 (2026-12-25): `image` (download-url into the `import` content
   type) and `create` with an API token (import-from the volume id, cloud-init user and SSH key, static MGMT address, tagged
-  transit NIC, `--wait-ssh`) built a working Ubuntu 26.04.1 VM. Install `qemu-guest-agent` after the first boot (`vms.md`).
+  transit NIC, `--wait-ssh`) built a working Ubuntu 26.04.1 VM. `guest-exec` is checked with `--dry-run` and
+  shellcheck only.
 - **VMware script:** UNTESTED; there is no VMware lab. NIC names and the OVA network mapping are the likely first problems.
-- **EasyManager:** only read-only adoption exists. Its design is in a local, unpublished document; this skill paraphrases
-  only the phase order and marks the deploy API "coming: EasyManager deploy API (P4)".
-- **Releases:** EasyOpen5GS and EasyIMS guides name GitHub Releases tarballs with `SHA256SUMS`; the EasyDNS guide builds with
-  `make dist`. EasyCore-ePDG is built on the host from a checkout; the guides do not pin a commit (record the one you used).
 - **License:** the sibling repos carry no license file, so plugin.json has no `license` field. Add one when the owner decides.

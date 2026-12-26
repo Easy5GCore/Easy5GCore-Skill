@@ -8,6 +8,7 @@
 | EasyIMS A, B | 8 | 16 GB | 64 GB | same |
 | ePDG A, B | 8 | 16 GB | 64 GB | same; transit MTU 3000 |
 | EasyDNS A, B | 4 | 6 GB | 64 GB (40 minimum) | same |
+| EasyManager (B optional) | 4 (min 2) | 4 GB | 32 GB (8 GB free minimum) | same |
 
 The core's native UPF pins worker threads to CPUs (default workers on CPUs 4 to 7): give the core VM at
 least 8 vCPUs for the native backend, else use the socket backend. CPU type `host`.
@@ -49,7 +50,8 @@ Set a console password only if the user wants one: `VM_PASSWORD` (cloud-init `ci
 config, so prefer SSH keys). The script was checked with `--dry-run` and shellcheck; it has not been run against
 a live Proxmox by the skill's author. Report any API error verbatim and fix the script, not the VM by hand.
 
-Create all 8 VMs in a loop from the plan JSON (`hosts[]`: vm_name, management, transit). Create them one after
+Create the VMs in a loop from the plan JSON (`hosts[]`: vm_name, management, transit): EasyManager's first, then the
+pairs (9 for the HA cluster, 10 with an EasyManager pair, 5 for the single-node managed cluster). Create them one after
 another; the downloads and imports are heavy. Node A and node B should not run on the same hypervisor host in
 production. Ask the user if they have more than one node.
 
@@ -77,13 +79,41 @@ netplan or cloud-init, SSH key login, `apt install qemu-guest-agent` where virtu
 transit address, OSPF, dummies or FRR by hand on the core, EasyIMS or EasyDNS: their Network pages and plans own
 them. On those hosts the transit NIC only has to exist and be up. The ePDG host is the exception (`epdg.md`).
 
-## First boot, every VM
+## First boot, every VM: the guest agent
 
-```sh
-sudo apt-get update && sudo apt-get install -y qemu-guest-agent && sudo systemctl enable --now qemu-guest-agent
-ip -br link        # note the transit NIC name; it must be the same on both nodes of a pair
-hostnamectl        # the hostname should match the VM name in lower case where the product asks
-```
+Everything after the first boot runs through APIs; on-host steps that no product API covers yet run through the
+hypervisor's guest agent API (next section). The guest agent itself has to be installed first:
 
+- **Proxmox: SSH: unavoidable today**, one command per VM. Proxmox's built-in cloud-init installs no package and the
+  Ubuntu cloud image has no `qemu-guest-agent`:
+  `ssh ubuntu@<mgmt> 'sudo apt-get update && sudo apt-get install -y qemu-guest-agent && sudo systemctl enable --now qemu-guest-agent'`.
+  [GAP] The API-only path, a NoCloud seed ISO (`user-data` with `packages: [qemu-guest-agent]`) uploaded with
+  `POST /nodes/{node}/storage/{storage}/upload` (content `iso`) and attached instead of the `cloudinit` drive, is not
+  in `proxmox.sh` yet.
+- **VMware**: guest operations use `open-vm-tools`, not the QEMU agent. If the image lacks it, add
+  `packages: [open-vm-tools]` to the cloud-init user data `vmware.sh` writes to `guestinfo` (no SSH needed). [GAP]
+  `vmware.sh` does not add it yet.
+- **Bare metal**: no guest agent; every on-host step uses SSH.
+
+Then, through the agent: `ip -br link` (the transit NIC name; the same on both nodes of a pair), `nproc`, `hostnamectl`.
 Both nodes of a pair must have the same interface names (management and transit), the same product version,
 and clocks in sync (chrony).
+
+## Running a command in a VM (no SSH)
+
+```sh
+scripts/proxmox.sh guest-exec --node pve1 --vmid <vmid> -- ip -br link
+scripts/proxmox.sh guest-exec --node pve1 --vmid <vmid> --out ~/.easy5gcore/em-install.out -- \
+  sh -c 'cd /root && curl -fsSLO http://<operator mgmt>:8000/easymanager-<ver>-linux-amd64.tar.gz && \
+         echo "<sha256>  easymanager-<ver>-linux-amd64.tar.gz" | sha256sum -c && \
+         tar -xzf easymanager-*-linux-amd64.tar.gz && cd easymanager-*-linux-amd64 && ./install.sh --yes --l3 ...'
+```
+
+`guest-exec` posts `POST /nodes/{node}/qemu/{vmid}/agent/exec` and polls `.../agent/exec-status`; the command runs as
+root. `--out FILE` saves the standard output to a mode-600 file instead of printing it: use it for anything that
+prints a secret (an installer's setup token, an owner code, the ePDG switchover key). `--stdin-file FILE` feeds a file
+as standard input (the ePDG pair key). The agent cannot copy large files into the guest, so the VM fetches each
+tarball over HTTP: serve the `make dist` output from the operator's machine on the management network
+(`python3 -m http.server 8000 --bind <operator mgmt> --directory dist/`, only while installing) and always check the
+SHA-256 in the guest. VMware: `govc guest.run` does the same with the guest's credentials. [GAP] Checked with
+`--dry-run` and shellcheck only, not yet against a live Proxmox.

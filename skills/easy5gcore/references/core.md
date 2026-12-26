@@ -1,18 +1,20 @@
 # Core pair (EasyOpen5GS)
 
-The core is the hub: it builds the NFs from EasyCore-gOpen5GS, owns the EasyDNS pair, and is the one place from
-which any pair can be switched. Deploy it first. Source: EasyOpen5GS `docs/guides/*` and `api/openapi.json`.
+The core builds the NFs from EasyCore-gOpen5GS, adopts and feeds the EasyDNS pair, and reads every pair's state.
+Deploy it first after EasyManager. Without EasyManager it is the hub (it owns EasyDNS and switches every pair); with
+EasyManager, EasyManager claims it last (`easymanager-mode.md`), so finish every core setting before the hand-over. Source: EasyOpen5GS `docs/guides/*` and `api/openapi.json`.
 API base: `https://<mgmt>:8443/api/v1`. Use `scripts/easyapi.sh` for every call.
 
 ## 1. Install (both nodes)
 
-Download the release tarball and `SHA256SUMS` from GitHub Releases of Easy5GCore/EasyOpen5GS onto each VM
-(or build with `make dist` on a machine with Go 1.27+ and Node 22+).
+Build the tarball from `main` with `make dist` on the operator's machine (Go 1.27+, Node 22+). The `v0.1.0`
+release predates the HA pairs, EasyDNS and ownership: do not use it. Each VM fetches the tarball over HTTP and checks
+its SHA-256, through the guest agent (`vms.md`, "Running a command in a VM"):
 
 ```sh
-sha256sum --check --ignore-missing SHA256SUMS      # must say OK; else stop
+echo "<sha256>  easyopen5gs-<version>-linux-amd64.tar.gz" | sha256sum -c      # must say OK; else stop
 tar -xzf easyopen5gs-<version>-linux-amd64.tar.gz && cd easyopen5gs-<version>-linux-amd64
-sudo ./install.sh --yes --listen <this node's MGMT address>
+./install.sh --yes --listen <this node's MGMT address>
 ```
 
 It builds Open5GS on the host (long; the NFs stay stopped until the core is deployed), installs MongoDB, MariaDB,
@@ -45,7 +47,7 @@ Never invent fields. `GET /core/site` returns `{site, defaults, applied, deploye
   `block` must contain every /32, the DNS /32 and the optional `ntp_address`. Send `nf_addresses` explicitly;
   do not press "Re-assign" or call `POST /core/allocate` without `keep` (they fill from the block's start).
 - `dnns`: `[{"name","subnet","gateway","dns":["<DNS /32>"],"mtu":1380,"nat":bool,"announce":true,"purpose":""|"ims"|"ut"}]`.
-- `bgp`: `{"asn":64512,"neighbors":[]}` first. The EasyIMS neighbour goes in `ims.bgp` (`links.md`).
+- `bgp`: `{"asn":65030,"neighbors":[]}` (65030 is the product default) first. The EasyIMS neighbour goes in `ims.bgp` (`links.md`).
 - `ims`: `{"enabled":true,"dnn":"ims","pcscf":["<P-CSCF /32>"],"pcscf_identity":"pcscf.ims.mnc<MNC>.mcc<MCC>.3gppnetwork.org",
   "pcscf_address":"<IMS Rx/N5 /32>","pcscf_port":3871,"n5":true,"xcap":true,"sms_over_ims":"sip:smsc.ims.mnc<MNC>.mcc<MCC>.3gppnetwork.org:7090;transport=tcp",
   "aaa_peers":[{"identity":"aaa.epc.mnc<MNC>.mcc<MCC>.3gppnetwork.org","address":"<AAA /32>","port":3868}],
@@ -117,8 +119,8 @@ Upstream router ID = the router's OSPF router ID (its address on the transit).
 `HA node-unique /32s` (loopback and ha0) come from each node's own /24 (`address-plan.md`). The pair refuses an L2
 plan and a floating /32 announced over BGP.
 
-CLI alternative (root; every command takes `--dry-run`, safe to rerun): `easyopen5gs-agent ha keygen` (B),
-`ha adopt ...` (A), `ha bundle --out FILE`, copy over SSH only, `ha join --bundle FILE` (B), `ha status`.
+CLI alternative, only when the API path cannot be used (root, through the guest agent; every command takes `--dry-run`, safe to rerun): `easyopen5gs-agent ha keygen` (B),
+`ha adopt ...` (A), `ha bundle --out FILE`, move it with `guest-exec --out` on A and `--stdin-file` on B, `ha join --bundle FILE` (B), `ha status`.
 Delete every copy of the bundle afterwards.
 
 ## 7. After the pair

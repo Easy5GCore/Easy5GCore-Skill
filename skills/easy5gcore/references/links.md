@@ -10,15 +10,15 @@ rows. The session cannot come up before both loopbacks are in OSPF (each needs t
 Order:
 
 1. Core A's `dummy-bgp` loopback is in OSPF (`core.md` section 5). EasyIMS A's loopback is in OSPF (`ims.md`).
-2. Core plan: set `bgp.asn` and `ims.bgp` = `{"address":"<IMS A loopback>","remote_asn":64513,"bfd":true,"multihop":2,"update_source":"<core A loopback>"}`.
+2. Core plan: set `bgp.asn` and `ims.bgp` = `{"address":"<IMS A loopback>","remote_asn":65010,"bfd":true,"multihop":2,"update_source":"<core A loopback>"}`.
    `PUT /core/site`, preview, deploy (a core deploy: read the preview's impact and risks to the user first).
-3. EasyIMS: neighbours = the core loopbacks, `remote_asn:64512`, multihop 2, `update_source` = its own loopback, BFD,
+3. EasyIMS: neighbours = the core loopbacks, `remote_asn:65030`, multihop 2, `update_source` = its own loopback, BFD,
    import preset `ue-pools`.
 4. After core B and IMS B exist: the core needs IMS B's loopback as a second neighbour, and each IMS node needs
    core B's loopback.
    The core plan's `ims.bgp` holds IMS node A's neighbour. IMS node B goes in the core's **network** model, not the
    plan: `GET /network`, add to `model.routing.bgp.neighbors[]`
-   `{"address":"<IMS B loopback>","remote_asn":64513,"description":"EasyIMS B loopback: UE pools only","bfd":true,
+   `{"address":"<IMS B loopback>","remote_asn":65010,"description":"EasyIMS B loopback: UE pools only","bfd":true,
    "multihop":2,"update_source":"<core A BGP loopback>","import":{"preset":"none"}}`, then apply it with the network
    transaction (preview, apply, confirm within 180 s). The model is replicated; each core node renders it with its
    own addresses (high-availability guide: "every BGP update source ... is always the node's own"), so core B's
@@ -50,8 +50,9 @@ Already in the plan's `ims` section (`core.md` section 3). Check they are there 
 
 ## 4. The ePDG switchover key (once per ePDG pair)
 
-As root on either ePDG node: `easycore-ha switchover-key` prints `Switchover Key: <64 hex>` and `Key ID: <16 hex>`.
-Put it on the core without printing it:
+On either ePDG node, through the guest agent (no API returns it; bare metal: SSH):
+`scripts/proxmox.sh guest-exec --node <pve> --vmid <ePDG> --out ~/.easy5gcore/epdg.swkey -- easycore-ha switchover-key`
+saves `Switchover Key: <64 hex>` and `Key ID: <16 hex>` to a mode-600 file. Put it on the core without printing it:
 
 ```sh
 jq -n --arg k "$KEY" '{key:$k}' > key.json     # $KEY read from the command's output into a variable, never echoed

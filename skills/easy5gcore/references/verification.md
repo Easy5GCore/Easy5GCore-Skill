@@ -4,14 +4,19 @@ Run `scripts/verify.sh` first; it covers the API-visible checks. Then the router
 real results. Report PASS, FAIL and "not tested" separately; say which rows you could not run and why.
 
 ```sh
-export EASY_CORE_TOKEN=... EASY_IMS_TOKEN=... EASY_DNS_TOKEN=...     # the users' own token files; never print
+export EASY_MANAGER_TOKEN=... EASY_CORE_TOKEN=... EASY_IMS_TOKEN=... EASY_DNS_TOKEN=...   # from the token files; never print
 scripts/verify.sh --insecure \
+  --manager https://<EasyManager mgmt>:8443/api/v1 \
   --core-a https://<core A mgmt>:8443/api/v1 --core-b https://<core B mgmt>:8443/api/v1 \
   --ims-a https://<IMS A mgmt>:8443/api/v1  --ims-b https://<IMS B mgmt>:8443/api/v1 \
   --dns-a https://<DNS A mgmt>:8443/api/v1  --dns-b https://<DNS B mgmt>:8443/api/v1 \
   --epdg-a http://<ePDG A mgmt>:7846 --epdg-b http://<ePDG B mgmt>:7846 --epdg-api http://<floating ePDG>:8080 \
   --lookup smf.5gc.mnc001.mcc001.3gppnetwork.org@<EasyDNS recursive /32>
 ```
+
+Run it twice: before the hand-over without `--manager` (every product check), and after it with `--manager`. The
+single-node managed cluster: give only the `-a` URLs and add `--single` (it turns the two known single-ePDG gaps
+into WARN).
 
 Only the active node of a product serves the signed-in API (a standby answers 503 `ha.standby`); `/ha/role` needs
 no sign-in. The script uses the first URL you give per product for signed-in calls: give the active node first
@@ -21,9 +26,9 @@ no sign-in. The script uses the first URL you give per product for signed-in cal
 
 | # | Layer | Check | Expected |
 |---|---|---|---|
-| 1 | Router | OSPF neighbours | 8 Full (4 standalone); every plan /32 learned; the standby's floating /32s absent |
+| 1 | Router | OSPF neighbours | 9 Full with one EasyManager, 10 with a pair (5 for the single-node managed cluster); every plan /32 learned; the standby's floating /32s absent |
 | 2 | Each pair | `GET /ha/role` on both nodes | one `active`, one `standby`; `peer_lost: false` |
-| 3 | Cluster | core `GET /ha/cluster` | every pair `state: ok`; `bgp[]` has 4 core to IMS and 4 core to DNS sessions, all `Established` |
+| 3 | Cluster | core `GET /ha/cluster` | every pair `state: ok`; `bgp[]` has 4 core to IMS and 4 core to DNS sessions (1 and 1 single), all `Established` |
 | 4 | Core | `GET /core/status` | `deployed: true`, every enabled NF `active`; `ospf` neighbour Full |
 | 5 | Core | `GET /network/routing/status` | OSPF Full, BFD up where on |
 | 6 | DNS | core `GET /easydns` | `adopted: true`, `state: done`; `GET /dns/status` `deployed: true`, `pending: false` on the active EasyDNS node |
@@ -32,8 +37,11 @@ no sign-in. The script uses the first URL you give per product for signed-in cal
 | 9 | IMS | `GET /packet-core/status` | radios, UEs and sessions from the core's metrics (needs `share_metrics`) |
 | 10 | ePDG | `curl http://<mgmt>:7846/ha/role` both nodes; `curl http://<floating>:8080/api/v1/status` | healthy, eligible; one active; API answers |
 | 11 | ePDG | core `GET /core/status` `diameter` | the AAA peers connected: S6b from the SMF, SWx from the HSS |
-| 12 | Switchover | `POST /ha/cluster/switchover` for each pair, once, on a fresh cluster with no phones, then back | roles swap; addresses, BGP and DNS follow; `switch.available` was true first |
+| 12 | Switchover | `POST /ha/cluster/switchover` for each pair, once, on a fresh cluster with no phones, before the hand-over, then back | roles swap; addresses, BGP and DNS follow; `switch.available` was true first |
 | 13 | NTP (if planned) | from a RAN-side host `chronyc -h <ntp /32> tracking` or `sntp <ntp /32>` | answers |
+| 14 | EasyManager | `GET /cluster` on EasyManager (`verify.sh --manager`) | `adopted: true`; `live.ok: true`; `ownership[]` `owned` with `record_ok: true` for core, ims, dns, epdg (a single ePDG: `partly_owned`, a known gap); an EasyManager pair: `manager.nodes` one active, one standby |
+| 15 | EasyManager | `GET /system/network` on EasyManager | OSPF Full; its service /32 announced |
+| 16 | EasyManager | `POST /cluster/switchover` once per pair (core, ims, epdg) after the hand-over, then back | roles swap, as row 12 |
 
 ## Radio and phone checks (the user's gear; say "not tested" if absent)
 

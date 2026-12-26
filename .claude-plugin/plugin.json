@@ -1,9 +1,9 @@
 {
   "name": "easy5gcore",
   "version": "0.1.0",
-  "description": "Deploy, control and configure an Easy5GCore cluster (EasyOpen5GS core, EasyDNS, EasyIMS, ePDG) on Proxmox, VMware or bare metal, in L3 or L2.",
+  "description": "Deploy, control and configure an Easy5GCore cluster through the APIs, EasyManager first, then the EasyOpen5GS core, EasyDNS, EasyIMS and the ePDG, on Proxmox, VMware or bare metal, in L3 or L2.",
   "author": { "name": "Easy5GCore" },
   "homepage": "https://github.com/Easy5GCore/Easy5GCore-Skill",
   "repository": "https://github.com/Easy5GCore/Easy5GCore-Skill",
-  "keywords": ["5g", "open5gs", "ims", "epdg", "vowifi", "volte", "proxmox", "vmware", "deployment"]
+  "keywords": ["5g", "easymanager", "open5gs", "ims", "epdg", "vowifi", "volte", "proxmox", "vmware", "deployment"]
 }
