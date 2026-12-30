@@ -41,10 +41,17 @@ warning alert after an hour). ePDG pair: `easycore-ha maintenance on|off -reason
 
 1. Back up first (each product's `POST /backups/full`; the ePDG's `POST /api/v1/epdg/{a|b}/backups/full` through
    EasyManager; keep the file and passphrase off the host). Build the new tarball from `main` and note its SHA-256.
-2. One node at a time: **standby first**, then switch over, then the other node. No product but the ePDG has an upgrade API yet (Batch 3 brings one):
-   on each node the VM fetches the new tarball, checks its SHA-256 and reruns the installer through the guest agent
-   (`vms.md`; bare metal: SSH): `./install.sh --yes`. It keeps config, database, key and the deployed plan; on a pair
-   node it puts the pair in maintenance mode and lifts it. Do not switch over while the nodes run different versions.
+2. One node at a time: **standby first**, then switch over, then the other node. With EasyManager this is one API
+   call per product. Upload the release: `POST /api/v1/releases?product=core|ims|dns|manager` with the tarball as the body
+   (`Content-Type: application/octet-stream`) and its SHA-256 in `X-Release-SHA256` (`{id}` back). `GET /api/v1/cluster/upgrade`
+   shows each pair's live load and the warning. Then `POST /api/v1/cluster/upgrade {"product":"ims","release":"<id>","confirm":true}`
+   (`202 {job_id}`, followed on `GET /api/v1/jobs/{id}`): it turns maintenance on, upgrades the standby, Make Active,
+   waits for the sessions to come back, upgrades the other node, checks both and lifts maintenance (about 4 minutes
+   for an IMS pair). `max_sessions`/`max_calls` refuse it above a load. EasyManager itself: `POST /api/v1/system/upgrade
+   {"release":"<id>","confirm":true}` (product `manager`). Without EasyManager: on each node the VM fetches the new
+   tarball, checks its SHA-256 and reruns the installer through the guest agent (`vms.md`; bare metal: SSH):
+   `./install.sh --yes`. It keeps config, database, key and the deployed plan; on a pair node it puts the pair in
+   maintenance mode and lifts it. Do not switch over while the nodes run different versions.
 3. What it restarts: an application-only release restarts only the API and agent (the NFs and phones are
    untouched; the GUI and API are down for a few seconds). If the release changes the core pin
    (`packaging/open5gs/source.env`), every NF restarts once: phones lose attachment and may need an airplane-mode
