@@ -19,6 +19,10 @@ sudo ./install.sh --yes --listen <this node's MGMT address>
 
 Kamailio 6.0 (P-CSCF modules are built from source on the host, a few minutes), rtpengine, BIND, Asterisk 22,
 MariaDB, Redis, FRR (stopped), pyHSS, SMSC, MMSC, monitoring. IMS services stay stopped until the IMS is deployed.
+The MMTel server (`easyims-mmtel`) comes from the public repo github.com/Easy5GCore/EasyCore-MMTel: the installer builds
+the tag EasyIMS pins (`packaging/mmtel/source.env`) on the node, so the node needs egress to github.com, go.dev and
+proxy.golang.org. Without it, and in a release install (`--offline`), it uses the build bundled in the release. In a pair
+the build is on both nodes and the service runs on the active node only. Upgrade it alone: `operate.md` (Upgrade).
 Log `/var/log/easyims-install.log`; setup token in `/var/lib/easyims/setup-token`. Then
 `scripts/easyapi.sh setup https://<mgmt>:8443/api/v1 admin <token file>`. Node B needs the same.
 

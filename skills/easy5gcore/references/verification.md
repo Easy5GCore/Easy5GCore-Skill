@@ -39,6 +39,7 @@ no sign-in. The script uses the first URL you give per product for signed-in cal
 | 11 | ePDG | core `GET /core/status` `diameter` | the AAA peers connected: S6b from the SMF, SWx from the HSS |
 | 12 | Switchover | `POST /ha/cluster/switchover` for each pair, once, on a fresh cluster with no phones, before the hand-over, then back | roles swap; addresses, BGP and DNS follow; `switch.available` was true first |
 | 13 | NTP (if planned) | from a RAN-side host `chronyc -h <ntp /32> tracking` or `sntp <ntp /32>` | answers |
+| 8a | IMS | `GET /ims/mmtel` on EasyManager (`GET /system/mmtel` per node without it); `GET http://<Ut address>/xcap-caps/global/index` | both nodes `installed` with the same tag, commit and schema; the active node `running`, the standby stopped; the Ut address answers (an XCAP reply, not a refusal) |
 | 14 | EasyManager | `GET /cluster` on EasyManager (`verify.sh --manager`) | `adopted: true`; `live.ok: true`; `ownership[]` `owned` with `record_ok: true` for core, ims, dns, epdg (a single ePDG: `partly_owned`, a known gap); an EasyManager pair: `manager.nodes` one active, one standby |
 | 15 | EasyManager | `GET /system/network` on EasyManager | OSPF Full; its service /32 announced |
 | 16 | EasyManager | `POST /cluster/switchover` once per pair (core, ims, epdg) after the hand-over, then back | roles swap, as row 12 |

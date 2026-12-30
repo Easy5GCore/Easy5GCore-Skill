@@ -55,6 +55,16 @@ warning alert after an hour). ePDG pair: `easycore-ha maintenance on|off -reason
    over), Make Active, then the other node (`epdg.md` section 7). Without it, on the active node `git pull` in the
    EasyCore-ePDG checkout and `deploy/install.sh --ha` through the guest agent, then "Make Active" for the other node.
    Single host: the same with `deploy/install.sh`.
+   **MMTel server alone** (a new tag of github.com/Easy5GCore/EasyCore-MMTel, same schema; no EasyIMS release): with
+   EasyManager, `GET /api/v1/ims/mmtel` lists both nodes' builds and the tags (`compatible: true` only for the same
+   schema; the schema is the tag's minor, `v0.N.x` reads schema N). Pick a compatible tag and its 40-hex commit, then
+   `POST /api/v1/ims/mmtel/upgrade {"ref":"v0.1.1","expected_commit":"<40 hex>","confirm":true}` (`202 {job_id}`), followed on
+   `GET /api/v1/jobs/{id}`. It checks both nodes and the tag, upgrades the standby, then the active node in place (about 1 s
+   of MMTel restart, no Make Active, no switchover), then checks again; a standby failure leaves the active node untouched.
+   Each node builds the tag (about 30 s) and needs egress to github.com, go.dev and proxy.golang.org. Roll back with
+   `POST /api/v1/ims/mmtel/rollback {"confirm":true}` (about 10 s). Without EasyManager, the same on each node, standby first:
+   `POST /api/v1/system/mmtel/upgrade` and `/rollback` (same bodies; `GET /system/mmtel/tags` lists the tags), followed on
+   `GET /api/v1/jobs/{id}`, which a standby serves with the owner token. A tag of another schema needs an EasyIMS release.
 5. Roll back: install the old tarball, and restore the pre-upgrade backup if migrations ran (they only go forward).
    That is destructive: confirm with the user.
 
