@@ -40,9 +40,15 @@ no sign-in. The script uses the first URL you give per product for signed-in cal
 | 12 | Switchover | `POST /ha/cluster/switchover` for each pair, once, on a fresh cluster with no phones, before the hand-over, then back | roles swap; addresses, BGP and DNS follow; `switch.available` was true first |
 | 13 | NTP (if planned) | from a RAN-side host `chronyc -h <ntp /32> tracking` or `sntp <ntp /32>` | answers |
 | 8a | IMS | `GET /ims/mmtel` on EasyManager (`GET /system/mmtel` per node without it); `GET http://<Ut address>/xcap-caps/global/index` | both nodes `installed` with the same tag, commit and schema; the active node `running`, the standby stopped; the Ut address answers (an XCAP reply, not a refusal) |
-| 14 | EasyManager | `GET /cluster` on EasyManager (`verify.sh --manager`) | `adopted: true`; `live.ok: true`; `ownership[]` `owned` with `record_ok: true` for core, ims, dns, epdg (a single ePDG: `partly_owned`, a known gap); an EasyManager pair: `manager.nodes` one active, one standby |
+| 14 | EasyManager | `GET /cluster` on EasyManager (`verify.sh --manager`) | `adopted: true`; `live.ok: true`; `ownership[]` `owned` with `record_ok: true` for core, ims, dns, epdg (and agw if the Wi-Fi gateway is deployed; a single ePDG: `partly_owned`, a known gap); an EasyManager pair: `manager.nodes` one active, one standby |
 | 15 | EasyManager | `GET /system/network` on EasyManager | OSPF Full; its service /32 announced |
 | 16 | EasyManager | `POST /cluster/switchover` once per pair (core, ims, epdg) after the hand-over, then back | roles swap, as row 12 |
+
+If the optional **Wi-Fi gateway** (`agw.md`) is deployed, add 2 to the OSPF neighbour counts (row 1), check its
+`/ha/role` on both nodes (`product: "agw"`, row 2), confirm the core shows the gateway pair in `GET /ha/cluster`
+(set by EasyManager, not the core plan), see `agw` owned in EasyManager's `GET /cluster` (row 14), and include it in
+the switchover rows (`POST /cluster/switchover {"pair":"agw",...}`). [GAP] `verify.sh` has no `--agw` flag yet; check
+the gateway by hand.
 
 ## Radio and phone checks (the user's gear; say "not tested" if absent)
 

@@ -24,6 +24,9 @@
 | ePDG exits at start with "create link: invalid argument" | Transit MTU too high for native XDP on virtio-net: use 3000, or `XDP_MODE=generic` |
 | S2b Create Session rejected, cause 126 | The SMF refuses an LTE to Wi-Fi handover when `ims` is the phone's only PDN: use the core build from EasyCore-gOpen5GS main, or give phones a second APN |
 | Phone registers over Wi-Fi but `wrong_apn` is listed | The ePDG put it on a different APN or pool: `apn.default: ims` and the pool declared on EasyIMS |
+| Wi-Fi gateway (EasyAGW): `easyagw` daemon dies on promotion, or on a 1 GB VM | The GTP interface's default netlink hash size (131072) fails with ENOMEM under fragmentation. Give the node **≥ 3 GB RAM** (`agw.md`, `vms.md`) |
+| Core diagram shows the Wi-Fi gateway "not known" | The core's gateway pair was never set (the core plan never names it). Run the Wi-Fi Gateway **"Fix"** hook on EasyManager: `POST /api/v1/agw/core-twag` (→ core `PUT /ha/cluster/agw`) (`agw.md`) |
+| Wi-Fi gateway management API returns 502 briefly during an upgrade | Expected: `easyagw-api` restarts while it rebuilds; a UI/mgmt-only change does not touch the data plane. Wait for it to return |
 | Phones keep an old APN after a subscriber change | `POST /core/restart-mobility` (quiet moment) |
 | SUCI import refuses | Key id in use, or the last loaded key: follow the retire, delete, import order (`links.md` section 5) |
 | Install stops: not Ubuntu 26.04 | Use 26.04; `--force-os` is unsupported |

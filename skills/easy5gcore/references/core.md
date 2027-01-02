@@ -141,4 +141,8 @@ Delete every copy of the bundle afterwards.
 
 - Write the core API token of the active node into the environment (`EASY_CORE_TOKEN`) for `verify.sh`.
 - `POST /core/restart-mobility {"reason":"..."}` is needed only after APN changes with phones attached: ask first.
-- The core also owns EasyDNS (`dns.md`) and drives the cluster diagram (`GET /ha/cluster`, `/ha/diagram`).
+- The core also owns EasyDNS (`dns.md`) and drives the cluster diagram (`GET /ha/cluster`, `/ha/diagram`), which
+  includes the ePDG, EasyDNS and the optional Wi-Fi gateway; the gateway's pair is set on the core by EasyManager
+  (`PUT /ha/cluster/agw`), never by the core plan (`agw.md`, `links.md` section 4a).
+- **Day two** — switchover, upgrade, backup/restore and configuration changes for the core are in `operate.md`
+  (through `easymanager-mode.md` once EasyManager owns it); checks in `verification.md`.

@@ -11,6 +11,7 @@ This skill was written from the repositories at `origin/main` on 2026-12-25 and 
 | EasyDNS | 81e7208 | `docs/guides/` (ha-installation, easyopen5gs-ownership, installation, high-availability), `api/openapi.json` |
 | EasyCore-ePDG | 74d9ae9, c4323fe | `deploy/README.md`, `deploy/site.env.example`, `deploy/install.sh` (options), the `easycore-epdg-api` routes |
 | EasyCore-HA | 41fd114 | `README.md`, `packaging/epdg/*`, `hanode/net.go` |
+| EasyAGW | main @ 4a599a8 (2027-01-02) | live verification this session (EM proxy, role endpoint, core-twag link, upgrade) + merged code (`mgmt/internal/hapair`, `deploy/install.sh`); the deploy kit and address plan read only in part — see the AGW gaps below |
 
 When a guide and a product's own page disagree, the product page wins, as the guides say. When an API field is not
 in this skill, read the product's OpenAPI file; do not guess.
@@ -85,6 +86,15 @@ Product gaps that shape the procedure (from EasyManager's deployment workflows g
   upgrades in place through EasyManager (`POST /epdg/upgrade`, Wi-Fi Calling is down during it, `confirm: true`).
 - **Releases**: only v0.1.0 of EasyOpen5GS and EasyIMS exists and predates HA, EasyDNS and EasyManager: build every
   product from `main` with `make dist` and record the commits.
+- **EasyAGW Wi-Fi gateway (added 2027-01-02, verified live)**: an optional fifth pair (`agw.md`). Confirmed this
+  session: EasyManager owns and proxies it at `/api/v1/agw/{a|b}/api/v1/...`; each node serves the public
+  `:7846/ha/role` (`product: "agw"`) the core polls for the diagram; the core's gateway pair is set by EasyManager
+  (`POST /api/v1/agw/core-twag` → core `PUT /ha/cluster/agw`), never by the core plan, and the core gets **no** gateway
+  switchover key (EasyManager switches it); DB-less; canonical join-code pairing (`POST /cluster/pairs/agw/bootstrap`);
+  per-node upgrade `POST /api/v1/agw/{node}/api/v1/upgrade {"ref","expected_commit"}`; **≥ 3 GB RAM** (the GTP netlink
+  default hash size fails with ENOMEM on 1 GB). [GAP] `plan.py` emits no AGW addresses; the exact `deploy/site.env`
+  keys, the `bootstrap` request body, and whether a pair-level `/api/v1/agw/upgrade` exists were not read — use the
+  product's OpenAPI and `deploy/README.md`.
 
 Skill-side gaps:
 

@@ -118,3 +118,9 @@ After the core, EasyIMS and the core's adoption of EasyDNS are done and the core
 
 Make Active of an EasyDNS pair owned by EasyManager: from EasyDNS's own High Availability page in EasyManager's
 console. The core refuses it (`EasyDNS Managed By EasyManager`) and EasyManager has no call for it yet [GAP].
+
+## 8. Day two
+
+EasyDNS upgrade, backup/restore and configuration changes are in `operate.md` (product `dns`; through
+`easymanager-mode.md` once EasyManager owns EasyDNS). A switchover is the one-time test in section 6 before the
+hand-over; afterwards use EasyManager's console. Checks in `verification.md`.

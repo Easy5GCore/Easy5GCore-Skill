@@ -1,6 +1,6 @@
 ---
 name: easy5gcore
-description: Deploy, upgrade, control or configure an Easy5GCore cluster, EasyManager first and then the EasyOpen5GS 4G/5G core, EasyDNS, EasyIMS (VoLTE, VoNR, SMS, voicemail) and the EasyCore-ePDG (VoWiFi), on Proxmox, VMware or bare metal, in L3 (routed, OSPF and BGP) or L2 mode, as an HA cluster of 4 pairs, a single-node managed cluster, or one host per product, all through the products' APIs. Use when the user says "deploy Easy5GCore", or asks to install, rebuild, upgrade, pair, switch over, verify or configure EasyManager, EasyOpen5GS, EasyIMS, EasyDNS or the ePDG, hand a cluster to EasyManager, plan their addresses, peer with a router, load subscribers or SUCI keys, or link the core to IMS, DNS and ePDG.
+description: Deploy, upgrade, control or configure an Easy5GCore cluster, EasyManager first and then the EasyOpen5GS 4G/5G core, EasyDNS, EasyIMS (VoLTE, VoNR, SMS, voicemail), the EasyCore-ePDG (VoWiFi) and the optional EasyAGW Wi-Fi gateway (TWAG, Passpoint), on Proxmox, VMware or bare metal, in L3 (routed, OSPF and BGP) or L2 mode, as an HA cluster of 4 pairs (5 with the Wi-Fi gateway), a single-node managed cluster, or one host per product, all through the products' APIs. Use when the user says "deploy Easy5GCore", or asks to install, rebuild, upgrade, pair, switch over, verify or configure EasyManager, EasyOpen5GS, EasyIMS, EasyDNS, the ePDG or the EasyAGW Wi-Fi gateway, hand a cluster to EasyManager, plan their addresses, peer with a router, load subscribers or SUCI keys, or link the core to IMS, DNS and ePDG.
 ---
 
 # Easy5GCore: deploy, control and configure a cluster
@@ -29,6 +29,9 @@ L3 is the primary mode: a management NIC and a transit NIC per host, OSPF area 0
 service a /32 on a dummy interface. The UE pools never enter OSPF; the core announces them to EasyIMS and
 EasyDNS over eBGP, loopback to loopback. EasyManager is never in the data path.
 
+An optional **fifth pair, the Wi-Fi gateway** (EasyAGW, the TWAG: Passpoint / Hotspot 2.0 Wi-Fi access over GTP to the
+core) can join the same cluster — DB-less, EasyManager-owned, with its own node web UI. `references/agw.md`.
+
 Other setups, same order and same API-first rule:
 
 - **Single-node managed cluster (L3)**: one core, one EasyIMS, one EasyDNS, one ePDG, EasyManager owning all four,
@@ -37,7 +40,7 @@ Other setups, same order and same API-first rule:
 - **Standalone hosts and L2 mode**: secondary; `references/standalone-and-l2.md`. HA pairs are always L3.
 
 VM names carry the PLMN: `EASYMANAGER-00101`, `EASYOPEN5GS-00101`, `EASYOPEN5GS-00101-B`, `EASYIMS-00101`,
-`EPDG-00101`, `EASYDNS-00101` (00101 is MCC 001 plus MNC 01). A second node is `-B`, never a second PLMN number.
+`EPDG-00101`, `EASYDNS-00101`, `EASYAGW-00101` (00101 is MCC 001 plus MNC 01). A second node is `-B`, never a second PLMN number.
 
 ## 0. Safety rules (always)
 
@@ -179,9 +182,11 @@ DNS, back up). Do not print secrets: say where the token files are (mode 600).
 ## 6. Controlling and configuring a running cluster
 
 - **With EasyManager**: `GET /cluster` for state and ownership; **Make Active** with `POST /cluster/switchover`
-  `{"pair":"core"|"ims"|"epdg","node":"a"|"b"}` (name the node that becomes active, never "the other"); the ePDG's
+  `{"pair":"core"|"ims"|"epdg"|"agw","node":"a"|"b"}` (name the node that becomes active, never "the other"); the ePDG's
   settings, services, logs, backups, re-seed and rekey through `/api/v1/epdg/{a|b}/...` and its upgrade through
-  `POST /api/v1/epdg/upgrade`. EasyManager switches an EasyDNS pair it owns itself. Configuration of an owned core,
+  `POST /api/v1/epdg/upgrade`. The EasyAGW Wi-Fi gateway works the same way through `/api/v1/agw/{a|b}/...`: switch it
+  with `POST /cluster/switchover {"pair":"agw",...}` and upgrade it per node (standby first) with
+  `POST /api/v1/agw/{b|a}/api/v1/upgrade` (`references/agw.md`). EasyManager switches an EasyDNS pair it owns itself. Configuration of an owned core,
   EasyIMS or EasyDNS goes through the API forwarder `/api/v1/products/{core|ims|dns}[-a|-b]/api/v1/...` with an
   EasyManager token (`references/easymanager-mode.md`). One backup of everything: `POST /api/v1/backups`.
 - **Without EasyManager**: `POST /ha/cluster/switchover {"pair":"core"|"ims"|"epdg"|"dns","node":"a"|"b"}` from any
@@ -234,6 +239,7 @@ Every script has `--help` and never prints a secret.
 | `references/dns.md` | EasyDNS pair, owner codes, adoption, handover, transfer to EasyManager |
 | `references/ims.md` | EasyIMS install, network, site, pairing, packet core, Wi-Fi |
 | `references/epdg.md` | ePDG host network, deploy kit, EasyCore-HA pair, management API, AAA |
+| `references/agw.md` | EasyAGW Wi-Fi gateway: node UI, DB-less HA, cluster-diagram link, switchover, upgrade |
 | `references/links.md` | BGP, core settings for IMS and VoWiFi, subscribers, SUCI, switchover key |
 | `references/verification.md` | checks per layer, with expected results |
 | `references/operate.md` | switchover, upgrade, backup, replace, dissolve, maintenance |

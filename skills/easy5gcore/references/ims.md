@@ -97,3 +97,8 @@ are sent, so the core's IMS section stays editable. The link follows the active 
 
 PSTN trunks and routing rules, voicemail, MMS, SMS sending, charging (Ro to an external OCS), call records, test
 phone, backups and scheduled backups are EasyIMS's own pages and guides (`docs/guides/`); configure them only when asked.
+
+## 8. Day two
+
+Switchover, an EasyIMS or MMTel-server upgrade, backup/restore and configuration changes are in `operate.md`
+(through `easymanager-mode.md` once EasyManager owns EasyIMS); checks in `verification.md`.

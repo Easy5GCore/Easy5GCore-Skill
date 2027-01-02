@@ -7,18 +7,24 @@ EasyManager is down, the cluster keeps serving traffic and fails over as before.
 
 The canonical order and its reasons: EasyManager's `docs/guides/deployment-workflows.md`. This file is the call
 sequence. API base `https://<EasyManager>:8443/api/v1`; the OpenAPI file is `api/openapi.json` in its repository
-(the ePDG forwarder `/api/v1/epdg/{a|b}/...` is outside it).
+(the ePDG and Wi-Fi-gateway forwarders `/api/v1/epdg/{a|b}/...` and `/api/v1/agw/{a|b}/...` are outside it).
 
-## What exists and what does not (December 2026)
+## What exists and what does not (to 2027-01)
 
 Built:
 
 - Install with its own L3 network (`--l3`), System > Network.
 - The pair: `install.sh --join` on node B, `POST /ha/pair` on node A (not yet tested on a second VM in the reference lab).
 - Adoption (read-only, through the core).
-- Ownership of the core, EasyIMS, EasyDNS (transfer) and each ePDG node (also claim at birth: `POST /cluster/preseeds`, then `POST /cluster/own {via:"preseed"}`).
+- Ownership of the core, EasyIMS, EasyDNS (transfer) and each ePDG node. Claim at birth —
+  `POST /cluster/preseeds` then `POST /cluster/own {via:"preseed"}` — is documented but **[GAP]**: confirm it is on your
+  EasyManager build's OpenAPI before relying on it; otherwise claim with the owner code (`epdg.md`, `sources-and-gaps.md`).
 - **The ePDG pairing**: `POST /cluster/pairs/epdg/bootstrap` (a job; `GET` reports readiness), see `epdg.md`.
-- Make Active of the core, EasyIMS, the ePDG and EasyDNS (EasyManager switches an EasyDNS it owns itself).
+- **The EasyAGW Wi-Fi gateway** (optional fifth pair): owned and proxied at `/api/v1/agw/{a|b}/...`, paired with
+  `POST /cluster/pairs/agw/bootstrap`, and its gateway pair set on the core with `POST /api/v1/agw/core-twag`
+  (`agw.md`). [GAP] confirm these paths on your build's OpenAPI.
+- Make Active of the core, EasyIMS, the ePDG, EasyDNS and the Wi-Fi gateway (EasyManager switches an EasyDNS and the
+  gateway it owns itself).
 - **The API forwarders**: `/api/v1/products/{core|ims|dns}[-a|-b]/api/v1/...` (every product setting through EasyManager with
   a service-account token) and `/api/v1/epdg/{a|b}/<node API path>`.
 - The unified cluster backup (`POST /api/v1/backups`).
@@ -61,7 +67,7 @@ Order matters: claim only when every product's configuration is done. An owned p
    then `POST /service-accounts/{id}/tokens {"name":"easymanager-adopt","allowed_sources":["<EM mgmt>/32"],"permissions":["ha.read"],"expires_at":...}`
    (write the token to a mode-600 file). On EasyManager: `POST /cluster/adopt {"core_url":"https://<core mgmt>:8443","token":"..."}`
    answers with the core's certificate; compare its SHA-256 fingerprint with the core's (`GET /system/tls` on the core)
-   and send the same body with `"fingerprint"`. Check `GET /cluster`: `adopted: true`, 4 pairs.
+   and send the same body with `"fingerprint"`. Check `GET /cluster`: `adopted: true`, 4 pairs (5 with the Wi-Fi gateway).
 2. **The core.** On the core: `POST /owner/code {"address":"<EM mgmt>"}`; on EasyManager:
    `POST /cluster/own {"product":"core","code":"eo5gs-owner1:..."}`. A job: follow `GET /jobs/{id}`. The adoption
    token is deleted once the owner token reads the cluster.
@@ -76,8 +82,8 @@ Order matters: claim only when every product's configuration is done. An owned p
    break-glass code, local-only by design: `scripts/proxmox.sh guest-exec ... --out ~/.easy5gcore/epdg-a.code --
    easycore-epdg-api owner-code --json`, then `POST /cluster/own {"product":"epdg","node":"a","code":"eepdg-owner1:..."}`.
    Then node `b`. A single ePDG is node `a`.
-6. **Check** `GET /cluster`: `ownership[]` has `state: "owned"` for core, ims, dns and epdg, `record_ok: true`, and
-   `live.ok: true`. `scripts/verify.sh --manager https://<EM>:8443/api/v1` checks this.
+6. **Check** `GET /cluster`: `ownership[]` has `state: "owned"` for core, ims, dns and epdg (and agw if the Wi-Fi
+   gateway is deployed), `record_ok: true`, and `live.ok: true`. `scripts/verify.sh --manager https://<EM>:8443/api/v1` checks this.
 
 A single (unpaired) ePDG with its node owned reads `owned`.
 
@@ -86,8 +92,9 @@ A single (unpaired) ePDG with its node owned reads `owned`.
 | Task | Call |
 |---|---|
 | Cluster state, ownership, live model | `GET /cluster` |
-| Make Active (core, ims, epdg, dns) | `POST /cluster/switchover {"pair":"ims","node":"b"}`; at a quiet moment |
+| Make Active (core, ims, epdg, dns, agw) | `POST /cluster/switchover {"pair":"ims","node":"b"}`; at a quiet moment |
 | The ePDG | `/api/v1/epdg/a/...`, `/api/v1/epdg/b/...`: `GET status`, `GET`/`PUT settings/{epdg,aaa}`, `PUT settings` (site file), `POST settings/apply` then `/confirm` within 120 s, `GET services`, `POST services/{name}/start|stop|enable|disable|restart`, `GET logs`, `POST backups/full`, `GET ha`, `POST ha/reseed|rekey|leave`. The pair: `POST /cluster/pairs/epdg/bootstrap`; its upgrade: `POST /epdg/upgrade` |
+| The Wi-Fi gateway | `/api/v1/agw/a/api/v1/...`, `/api/v1/agw/b/api/v1/...` (node UI + API: status, settings, services, logs, `ha`). The pair: `POST /cluster/pairs/agw/bootstrap`; the core link: `POST /api/v1/agw/core-twag`; its upgrade per node: `POST /api/v1/agw/{node}/api/v1/upgrade` (`agw.md`) |
 | EasyManager's own network and pair | `GET /system/network`, `POST /system/network/apply` then `/confirm` within 120 s; `GET /ha/status`, `POST /ha/switchover` |
 | Alerts | `GET /cluster/alerts` |
 | Release a product | `DELETE /cluster/own/{product}` (the product keeps every setting) |
@@ -114,7 +121,7 @@ https://<EM>:8443/api/v1/products/{core|ims|dns}[-a|-b]/api/v1/<the product's ow
   `scripts/easyapi.sh call POST https://<EM>:8443/api/v1/products/core/api/v1 /subscribers body.json` (with
   `EASY_TOKEN_FILE=~/.easy5gcore/em.token`). A job a product returns is followed the same way:
   `scripts/easyapi.sh job https://<EM>:8443/api/v1/products/core/api/v1 <id>`.
-- The ePDG keeps its own forwarder: `/api/v1/epdg/{a|b}/...`.
+- The ePDG and the Wi-Fi gateway keep their own forwarders: `/api/v1/epdg/{a|b}/...` and `/api/v1/agw/{a|b}/...`.
 - Before the hand-over, call the products directly as in `core.md`, `dns.md` and `ims.md`: it is the order the skill
   deploys in. After it, the same calls go through the forwarder. Nothing needs the product's own token any more.
 

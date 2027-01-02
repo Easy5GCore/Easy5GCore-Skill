@@ -66,6 +66,18 @@ The core keeps it in its secret store (replicated to the standby) and shows only
 A new pair key makes a new switchover key. `GET /ha/cluster` then shows `switch.available` for the ePDG pair
 (before, `ePDG Switchover Key Not Set`).
 
+## 4a. The Wi-Fi gateway (EasyAGW) and the core
+
+The gateway joins the cluster differently from the ePDG:
+
+- **Cluster-diagram link only.** The core plan never names the gateway; EasyManager sets the core's gateway pair with
+  the Wi-Fi Gateway **"Fix"** hook `POST /api/v1/agw/core-twag` (→ core `PUT /ha/cluster/agw {"nodes":[...]}`). Without
+  it the core shows the gateway "not known" (`agw.md` section 2, `troubleshooting.md`).
+- **No switchover key to the core.** Unlike the ePDG, the core is given no gateway switchover key: **EasyManager**
+  switches the gateway pair (`POST /cluster/switchover {"pair":"agw",...}`).
+- [GAP] Any further core-side wiring for the gateway (its GTP path to the core, AAA, DNS FQDN) was not confirmed this
+  session — read `agw.md` and the gateway's `deploy/README.md` / `site.env.example`.
+
 ## 5. SUCI keys (core)
 
 Do this first on a fresh core. The install makes keys 1 and 2; SIMs are personalised against specific keys and

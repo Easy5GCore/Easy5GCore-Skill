@@ -20,8 +20,9 @@ paths as below; only the base URL changes. Never release a product just to chang
 
 ## Switch a pair (any product's diagram, "Make Active")
 
-With EasyManager: `POST /api/v1/cluster/switchover {"pair":"core"|"ims"|"epdg","node":"a"|"b"}` on EasyManager (an owned
-ePDG node switches through its own management API; EasyManager switches an EasyDNS pair it owns itself).
+With EasyManager: `POST /api/v1/cluster/switchover {"pair":"core"|"ims"|"epdg"|"agw","node":"a"|"b"}` on EasyManager (an
+owned ePDG node switches through its own management API; EasyManager switches an EasyDNS pair and the Wi-Fi gateway
+(`agw`) pair itself).
 Without EasyManager, or from a product:
 `POST /ha/cluster/switchover {"pair":"core"|"ims"|"epdg"|"dns","node":"a"|"b"}` (permission `ha.write`). Name the node
 that becomes active. The pair's active node checks the target is its standby, heard, eligible and caught up and
@@ -39,7 +40,7 @@ warning alert after an hour). ePDG pair: `easycore-ha maintenance on|off -reason
 
 ## Upgrade
 
-1. Back up first (each product's `POST /backups/full`; the ePDG's `POST /api/v1/epdg/{a|b}/backups/full` through
+1. Back up first (each product's `POST /backups/full`; the ePDG's `POST /api/v1/epdg/{a|b}/api/v1/backups/full` through
    EasyManager; keep the file and passphrase off the host). Build the new tarball from `main` and note its SHA-256.
 2. One node at a time: **standby first**, then switch over, then the other node. With EasyManager this is one API
    call per product. Upload the release: `POST /api/v1/releases?product=core|ims|dns|manager` with the tarball as the body
@@ -62,6 +63,9 @@ warning alert after an hour). ePDG pair: `easycore-ha maintenance on|off -reason
    over), Make Active, then the other node (`epdg.md` section 7). Without it, on the active node `git pull` in the
    EasyCore-ePDG checkout and `deploy/install.sh --ha` through the guest agent, then "Make Active" for the other node.
    Single host: the same with `deploy/install.sh`.
+   **Wi-Fi gateway (EasyAGW)**: upgrades per node, standby first, through EasyManager's forwarder:
+   `POST /api/v1/agw/{b|a}/api/v1/upgrade {"ref":"main","expected_commit":"<sha>"}` (the node builds the ref and verifies
+   the commit; its management API restarts briefly, the data plane is untouched by a UI/mgmt-only change). `agw.md`.
    **MMTel server alone** (a new tag of github.com/Easy5GCore/EasyCore-MMTel, same schema; no EasyIMS release): with
    EasyManager, `GET /api/v1/ims/mmtel` lists both nodes' builds and the tags (`compatible: true` only for the same
    schema; the schema is the tag's minor, `v0.N.x` reads schema N). Pick a compatible tag and its 40-hex commit, then
@@ -112,4 +116,4 @@ pairing job (`epdg.md` section 2); that interrupts the ePDG, so confirm with the
   Restart units and reboot only at a quiet moment. HA nodes keep unattended-upgrades away from FRR, Docker and the
   pair's own packages.
 - Core NF restarts after APN changes: `POST /core/restart-mobility` (a quiet moment).
-- Backups: every product has `POST /backups/full` (download with `GET /backups/full/{name}/download`) and scheduled backups (`/backup/*`); the ePDG's through EasyManager (`/api/v1/epdg/{a|b}/backups/full`). With EasyManager one call backs up everything: `POST /api/v1/backups` (every product's full backup, the ePDG per node, EasyManager's database; restore with `POST /api/v1/backups/{id}/restore`). Keep keys and passphrases off the hosts.
+- Backups: every product has `POST /backups/full` (download with `GET /backups/full/{name}/download`) and scheduled backups (`/backup/*`); the ePDG's through EasyManager (`/api/v1/epdg/{a|b}/api/v1/backups/full`). With EasyManager one call backs up everything: `POST /api/v1/backups` (every product's full backup, the ePDG per node, EasyManager's database; restore with `POST /api/v1/backups/{id}/restore`). Keep keys and passphrases off the hosts.

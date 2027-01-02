@@ -9,11 +9,15 @@
 | ePDG A, B | 8 | 16 GB | 64 GB | same; transit MTU 3000 |
 | EasyDNS A, B | 4 | 6 GB | 64 GB (40 minimum) | same |
 | EasyManager (B optional) | 4 (min 2) | 4 GB | 32 GB (8 GB free minimum) | same |
+| EasyAGW A, B (optional Wi-Fi gateway) | [GAP] (≥4) | **≥ 3 GB** | 64 GB | same |
 
 The core's native UPF pins worker threads to CPUs (default workers on CPUs 4 to 7): give the core VM at
 least 8 vCPUs for the native backend, else use the socket backend. CPU type `host`.
 Set the transit NIC MTU to 9000 on the bridge or VLAN to match the router (the ePDG VM: 3000 in the guest).
 Use two NICs per host: a mistake on transit then cannot cut off the web UI.
+The optional EasyAGW Wi-Fi gateway (`agw.md`) needs **at least 3 GB RAM**: the GTP interface's default netlink hash
+size (131072) is a high-order contiguous allocation that fails with **ENOMEM on a 1 GB VM** under fragmentation, and
+the daemon then dies on promotion. [GAP] its exact vCPU recommendation.
 
 ## Image
 

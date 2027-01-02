@@ -12,7 +12,8 @@
 - The "floating" /32s move to the active node of the pair. Each node also has its own loopback /32, always
   announced by that node.
 - The BGP session runs loopback to loopback. The loopbacks are `dummy-bgp` on the core and EasyIMS and the
-  node loopbacks on EasyDNS (ns1, ns2). The ePDG and EasyManager have no BGP.
+  node loopbacks on EasyDNS (ns1, ns2). The ePDG, the Wi-Fi gateway (EasyAGW) and EasyManager have no BGP (they are
+  not in the core↔IMS/DNS route exchange).
 - MGMT and transit have one address per host, the same host number on both.
 - Every address must be unique, inside its network, and no network may overlap another (MGMT, transit,
   product /24s, Wi-Fi, UE pools). plan.py refuses otherwise.
@@ -26,11 +27,13 @@
 | ePDG | S ePDG, S+1 AAA; S+3 ha0; S+4 node loopback | S ha0; S+1 node loopback |
 | EasyDNS | S authoritative, S+1 recursive; S+2 node loopback (ns1, BGP end); S+3 ha0 | S node loopback (ns2, BGP end); S+1 ha0 |
 | EasyManager | S service (on `svc0`; floating only in a pair); paired: S+1 node loopback (`loop0`); pair link 169.254.59.1 | paired: S+2 node loopback; pair link 169.254.59.2 |
+| EasyAGW (optional) | **[GAP]** `plan.py` does not emit these — allocate by hand in the gateway's own /24, on the ePDG pattern: a floating **TWAG_IP** /32 (RADIUS/service, on the active node), a node loopback /32 and an ha0 /32 | [GAP] node loopback, ha0 |
 
 The layout follows the reference architecture guide of EasyOpen5GS. The core's DNS /32 (S+9) stays in the
 core plan; after the EasyDNS handover EasyDNS takes it over as its own floating address.
 The core's traffic toward the routed network leaves from the SCP address (`source_nf: scp`).
-The ePDG host routes the Wi-Fi network via the router with source = the ePDG /32.
+The ePDG host routes the Wi-Fi network via the router with source = the ePDG /32. The Wi-Fi gateway (EasyAGW) is
+addressed on the same idea — its own /24 and a floating TWAG_IP /32 — but `plan.py` does not lay it out yet (`agw.md`).
 
 ## Hosts
 
@@ -41,6 +44,7 @@ The ePDG host routes the Wi-Fi network via the router with source = the ePDG /32
 | ePDG | `EPDG-<MCC><MNC>`, `...-B` |
 | EasyDNS | `EASYDNS-<MCC><MNC>`, `...-B` (ns1 and ns2 are the DNS names) |
 | EasyManager | `EASYMANAGER-<MCC><MNC>`, `...-B` when paired |
+| EasyAGW (optional) | `EASYAGW-<MCC><MNC>`, `...-B` |
 
 `<MCC><MNC>` is the digits joined: 001 and 01 give `00101`. A second node is `-B`, never a second PLMN number.
 
